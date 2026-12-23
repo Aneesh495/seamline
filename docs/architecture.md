@@ -17,4 +17,17 @@ Each concrete witness is evaluated against both versions. An old-valid and new-i
 
 The product will preserve the original fixture and deterministic evaluation receipt. An independent test oracle checks the bounded model against concrete expectations. The outer CLI will handle file IO and process execution, while contracts, witness generation, classification and policy remain in CUE.
 
-The initial workload is a service collector specification with exposure, TLS, authentication, batch and retry limits. Future increments will address cross-field migrations, minimal counterexamples, policy explanations, stable artifact hashes, CI consumption, and repeatable clean installs. This is a compatibility workbench rather than a deployment orchestrator.
+The registry is defined and validated in CUE, with named contract families,
+version selectors, finite domain declarations and known-good controls. Its
+references are confined to the checked-out contracts, analysis and
+examples directories. Unknown families or versions fail before evaluation.
+Existing collector and webhook contracts exercise distinct numeric and
+cross-field constraints. The host independently counts the Cartesian
+product and removes each observed combination, rejecting duplicates, missing
+or out-of-domain coordinates. The CUE report validates the evaluated total
+against the declared expected total and records a stable digest of the domain.
+A scope marker explicitly limits the result to that finite Cartesian product.
+
+The initial workloads are a service collector specification with exposure, TLS,
+authentication, batch and retry limits, and a delivery webhook with transport,
+signing, timeout and retry policies. Future increments will address cross-field migrations, minimal counterexamples, policy explanations, stable artifact hashes, CI consumption, and repeatable clean installs. This is a compatibility workbench rather than a deployment orchestrator.

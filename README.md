@@ -2,7 +2,7 @@
 
 An executable configuration-contract evolution workbench. Seamline examines how a version change affects concrete deployment configurations, using CUE as the validation and analysis authority. It distinguishes configurations accepted by both versions, newly accepted configurations, regressions, and inputs accepted by neither.
 
-This initial prototype uses an event collector contract. Its finite witness corpus is deliberately declared and reproducible. A compatibility verdict about that corpus is not a proof of unrestricted CUE subsumption.
+Seamline ships two named contract families: event collectors and webhooks. Each finite witness corpus is declared and reproducible. A compatibility verdict about that corpus is not a proof of unrestricted CUE subsumption.
 
 ## Development
 
@@ -16,6 +16,23 @@ make demo > report.json
 
 Use an independently installed CUE v0.18.1 with `make test CUE=/path/to/cue` on other platforms. Local bootstrap accepts `CUE_ARCHIVE=/path/to/verified.tar.gz` for offline installation and still verifies the pinned SHA-256.
 
-The prototype generates 384 concrete configurations, evaluates both contracts with the actual CUE compiler, and computes its four outcome classes in CUE. The report contains each witness, a stable SHA-256 identity and both acceptance results. The independent finite-domain oracle in the tests is separate from the runtime classification. The tool returns a report even when it discovers a breaking witness; policy gating will be developed separately.
+Discover and compare named versions:
+
+```sh
+CUE=.build/cue python3 scripts/analyze.py --list-contracts
+CUE=.build/cue python3 scripts/analyze.py --contract webhook --from v1 --to v2
+CUE=.build/cue python3 scripts/analyze.py --contract webhook --from v2 --to v1
+```
+
+The collector corpus has 384 concrete configurations and the webhook corpus
+has 128. Each comparison evaluates the requested pair with the actual CUE
+compiler and computes four outcome classes in CUE. The report contains each
+witness, a stable SHA-256 identity, both acceptance results, the contract
+pair, and a finite-domain coverage manifest. Coverage includes explicit axes,
+expected and evaluated combinations, and a deterministic domain digest. The
+runner independently checks that every Cartesian combination appears exactly
+once, not merely that the reported count matches. Reversing a comparison
+preserves the domain and witness identities but exchanges regressions and
+newly accepted cases. The independent finite-domain oracle in the tests is separate from the runtime classification. The tool returns a report even when it discovers a breaking witness; policy gating will be developed separately.
 
 See [the architecture](docs/architecture.md) for the bounded model and planned product flow.

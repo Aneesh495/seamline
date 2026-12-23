@@ -26,3 +26,16 @@ witnesses: [
 		retry: attempts: attemptsValue
 	},
 ]
+
+// Explicit finite coverage, independent of the number eventually evaluated.
+coverage: {
+	axes: {
+		exposure:         #Exposures
+		replicas:         #ReplicaValues
+		"batch.size":     #BatchValues
+		"security.tls":   #TLSValues
+		"security.auth":  #AuthValues
+		"retry.attempts": #RetryValues
+	}
+	expected: len(#Exposures) * len(#ReplicaValues) * len(#BatchValues) * len(#TLSValues) * len(#AuthValues) * len(#RetryValues)
+}
