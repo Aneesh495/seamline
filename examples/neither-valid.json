@@ -1,0 +1,1 @@
+{"kind":"collector","exposure":"private","replicas":0,"batch":{"size":1024},"security":{"tls":true,"auth":"token"},"retry":{"attempts":5}}
