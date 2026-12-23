@@ -1,0 +1,42 @@
+package seamline
+
+import "list"
+
+#Row: {
+	id:      string & =~"^[0-9a-f]{64}$"
+	witness: {...}
+	oldOK:   bool
+	newOK:   bool
+	if oldOK && newOK {
+		state: "retained"
+	}
+	if oldOK && !newOK {
+		state: "breaking"
+	}
+	if !oldOK && newOK {
+		state: "introduced"
+	}
+	if !oldOK && !newOK {
+		state: "outside"
+	}
+}
+
+#Report: {
+	scope:   "declared-finite-witness-corpus"
+	rows:    [#Row, ...#Row]
+	_unique: true & list.UniqueItems([for r in rows {r.id}])
+	counts: {
+		total:      len(rows)
+		retained:   len([for r in rows if r.state == "retained" {r}])
+		breaking:   len([for r in rows if r.state == "breaking" {r}])
+		introduced: len([for r in rows if r.state == "introduced" {r}])
+		outside:    len([for r in rows if r.state == "outside" {r}])
+	}
+	if counts.breaking > 0 {
+		verdict: "breaking-witness-found"
+	}
+	if counts.breaking == 0 {
+		verdict: "no-breaking-witness-in-corpus"
+	}
+}
+report: #Report
