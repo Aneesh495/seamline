@@ -4,6 +4,49 @@ An executable configuration-contract evolution workbench. Seamline examines how 
 
 Seamline ships two named contract families: event collectors and webhooks. Each finite witness corpus is declared and reproducible. A compatibility verdict about that corpus is not a proof of unrestricted CUE subsumption.
 
+## Install and run
+
+Seamline is a relocatable source distribution for Python 3.12 and CUE
+v0.18.1. The archive contains the exact local CUE contracts, transformers,
+evaluators, examples, and tests; it does not vendor CUE or download anything
+at execution time. Build and check the archive from a source checkout:
+
+```sh
+make package
+(cd dist && sha256sum -c seamline-0.1.0-preview.tar.gz.sha256)
+mkdir -p "$HOME/.local/share" "$HOME/.local/bin"
+tar -xzf dist/seamline-0.1.0-preview.tar.gz -C "$HOME/.local/share"
+ln -s "$HOME/.local/share/seamline-0.1.0-preview/bin/seamline" "$HOME/.local/bin/seamline"
+```
+
+Use a fresh installation directory for the archive; the packager will not
+replace an existing archive or checksum. Put `$HOME/.local/bin` on your PATH.
+Install pinned CUE independently, or use the extracted
+`scripts/bootstrap-cue.sh` (Linux amd64, pinned archive digest). The launcher
+checks the exact runtime version before running a comparison or migration.
+An explicit `CUE=/path/to/cue` override wins; otherwise it tries the
+installation's `.build/cue`, then PATH. Relative override paths and report
+paths are interpreted from your working directory.
+
+```sh
+seamline --version
+seamline compare --list-contracts
+seamline compare --contract webhook --from v1 --to v2 > comparison.json
+seamline verify compare comparison.json
+```
+
+For individual configurations, `seamline migrate --contract ... --input ...
+--changes ...` emits a candidate and `seamline verify migration candidate.json`
+replays it. Both verify modes accept `--expected-sha256 HEX`, and comparison
+replay also accepts `--jobs N`. Exit codes 0, 2 and 3 retain the same meaning
+as the underlying analysis and migration scripts below. The installed
+command performs no deployment and does not overwrite an input file.
+
+The archive is deterministic for a fixed source tree and Python compression
+runtime: it uses an explicit sorted source file list, normalized permissions,
+owner and timestamps, and a timestamp-free gzip header. The emitted SHA-256
+sidecar verifies bytes, not publisher identity.
+
 ## Development
 
 The project pins CUE v0.18.1. On Linux amd64:

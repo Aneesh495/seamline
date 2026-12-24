@@ -89,3 +89,15 @@ The entire canonical report must agree with the recomputed result; an
 internally consistent checksum cannot substitute for the native replay.
 An independently distributed digest additionally identifies a particular
 candidate. Neither is authentication or a declaration of deployment readiness.
+
+## Relocatable distribution
+
+A single versioned CLI dispatches comparison, migration and explicit receipt
+replay to the same evaluators used by the development entry points. It resolves
+the pinned CUE binary before handing off and keeps the caller's working
+directory, including for relative input files and runtime overrides. The
+evaluators locate CUE source files relative to their own installation root.
+The source archive includes a sorted explicit manifest of release inputs
+with normalized tar metadata and checksummed gzip bytes, not an embedded native
+runtime. Clean extraction, symlinked command execution and native receipt
+replay from an unrelated directory are verified by the standard suite.

@@ -1,0 +1,91 @@
+#!/usr/bin/env python3
+"""Dispatch installed commands without changing the user's working directory."""
+import argparse
+from pathlib import Path
+import os
+import shutil
+import subprocess
+import sys
+
+ROOT = Path(__file__).resolve().parents[1]
+REQUIRED_CUE = "v0.18.1"
+USAGE = """Usage: seamline <command> [options]
+
+  compare                 Evaluate finite configuration compatibility
+  migrate                 Apply an explicitly authorized migration intent
+  verify compare REPORT   Replay a saved compatibility receipt
+  verify migration REPORT Replay a saved migration receipt
+  --version               Show the Seamline distribution version
+
+Run seamline compare --help or seamline migrate --help for options.
+The verify modes accept --expected-sha256 HEX and compare also accepts --jobs.
+"""
+
+
+def resolve_cue():
+    """Resolve relative overrides in the caller's cwd, not the CUE project."""
+    configured = os.environ.get("CUE")
+    if configured:
+        candidate = shutil.which(configured)
+    elif (ROOT / ".build/cue").is_file():
+        candidate = str(ROOT / ".build/cue")
+    else:
+        candidate = shutil.which("cue")
+    if candidate is None:
+        raise ValueError(f"CUE {REQUIRED_CUE} executable not found; set CUE or use scripts/bootstrap-cue.sh")
+    executable = str(Path(candidate).resolve())
+    result = subprocess.run([executable, "version"], capture_output=True, text=True, timeout=15)
+    lines = result.stdout.splitlines()
+    if result.returncode or not lines or lines[0].strip() != f"cue version {REQUIRED_CUE}":
+        raise ValueError(f"Seamline requires CUE {REQUIRED_CUE}")
+    return executable
+
+
+def main(argv):
+    if not argv or argv in (["--help"], ["-h"]):
+        print(USAGE, end="")
+        return 0
+    if argv == ["--version"]:
+        print(f"Seamline {(ROOT / 'VERSION').read_text().strip()}")
+        return 0
+
+    command, *args = argv
+    if command == "verify":
+        if args in (["--help"], ["-h"]):
+            print(USAGE, end="")
+            return 0
+        if len(args) < 2 or args[0] not in ("compare", "migration") or args[1].startswith("-"):
+            print("seamline: verify expects compare or migration followed by REPORT", file=sys.stderr)
+            return 2
+        kind, report, *rest = args
+        script = "analyze.py" if kind == "compare" else "migrate.py"
+        parser = argparse.ArgumentParser(prog=f"seamline verify {kind}", allow_abbrev=False)
+        parser.add_argument("--expected-sha256")
+        if kind == "compare":
+            parser.add_argument("--jobs", type=int, choices=range(1, 9))
+        options = parser.parse_args(rest)
+        args = ["--verify-report", report]
+        if options.expected_sha256 is not None:
+            args.extend(["--expected-sha256", options.expected_sha256])
+        if kind == "compare" and options.jobs is not None:
+            args.extend(["--jobs", str(options.jobs)])
+    elif command in ("compare", "migrate"):
+        script = "analyze.py" if command == "compare" else "migrate.py"
+    else:
+        print(f"seamline: unknown command: {command}", file=sys.stderr)
+        return 2
+
+    env = dict(os.environ)
+    try:
+        if args not in (["--help"], ["-h"]):
+            env["CUE"] = resolve_cue()
+        # Do not chdir. Input, policy and report paths belong to the caller.
+        return subprocess.run([sys.executable, str(ROOT / "scripts" / script), *args],
+                              env=env).returncode
+    except (OSError, ValueError, subprocess.TimeoutExpired) as exc:
+        print(f"seamline: {exc}", file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

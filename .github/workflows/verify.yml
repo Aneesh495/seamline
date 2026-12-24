@@ -49,3 +49,14 @@ jobs:
           digest=$(python -c 'import json; print(json.load(open("candidate.json"))["receipt"]["reportSHA256"])')
           CUE="$PWD/.build/cue" python scripts/migrate.py --verify-report candidate.json --expected-sha256 "$digest" > verified-candidate.json
           python -c 'import json; r=json.load(open("verified-candidate.json")); assert r["verified"] and r["targetAccepted"]'
+
+      - name: Build and verify reproducible source distribution
+        run: |
+          make package
+          (cd dist && sha256sum -c seamline-0.1.0-preview.tar.gz.sha256)
+          stage=$(mktemp -d)
+          trap 'rm -rf "$stage"' EXIT
+          python scripts/package.py "$stage/second.tar.gz"
+          cmp dist/seamline-0.1.0-preview.tar.gz "$stage/second.tar.gz"
+          tar -xzf "$stage/second.tar.gz" -C "$stage"
+          CUE="$PWD/.build/cue" "$stage/seamline-0.1.0-preview/bin/seamline" verify migration candidate.json
