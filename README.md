@@ -55,3 +55,30 @@ A valid passing policy returns exit 0. The migration example allows exactly the
 current webhook corpus's limited breaking budget; this is not a claim of global
 compatibility. CI or an operator can instead use the strict policy to forbid
 all observed breaking changes.
+
+### Replay a saved compatibility report
+
+Every comparison emitted by the CLI includes a versioned, SHA-256-bound
+receipt. The receipt fingerprints the registry, selected CUE schema and finite
+domain, reference control, classifier, local evaluator, recorded CUE runtime
+version and exact policy input (when applicable). To verify a received report
+without downloading data, use the **same source checkout and already installed
+CUE runtime**:
+
+```sh
+CUE="$PWD/.build/cue" python3 scripts/analyze.py --contract webhook \
+  --policy examples/policy-webhook-migration.json > migration.json
+CUE="$PWD/.build/cue" python3 scripts/analyze.py --verify-report migration.json
+```
+
+Verification first checks the canonical content digest and source fingerprints,
+then reruns the full declared finite witness corpus with CUE and compares every
+verdict, diagnostic, counterexample and policy result. Where an independently
+distributed artifact digest is available, supply `--expected-sha256 HEX`.
+Whitespace and JSON object ordering do not affect the canonical digest;
+duplicate keys and nonfinite numbers are rejected. Exit 0 means verified
+(and any policy passed), 3 means a verified report with an actual policy denial,
+and 2 means an invalid or unverifiable report. A content digest is not a
+signature: it cannot establish authorship, and replay establishes only
+compatibility evidence for the declared finite domain, not universal schema
+compatibility.

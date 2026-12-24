@@ -39,3 +39,15 @@ budget, retained floor and prohibition on specified rejection fields produce
 explicit violation codes and witness IDs. Policy denial is distinct from an
 invalid policy or failed compiler process; the shell-facing exit codes preserve
 that distinction.
+
+## Source-bound report replay
+
+The CLI attaches a versioned receipt after evaluating the finite corpus and
+optional policy. A canonical JSON digest covers all report data and receipt
+metadata except its own digest. The exact source-byte fingerprints cover the
+registry, selected schema, domain and control, classifier, evaluator and policy
+schema when applicable. Verification checks the supplied digest (optionally
+against a separate trusted digest) and current source/runtime identity, then
+recomputes the report using native CUE and compares canonical content. A
+fabricated but rehashed decision therefore still fails replay. This is
+reproducible local evidence, not cryptographic signer authentication.

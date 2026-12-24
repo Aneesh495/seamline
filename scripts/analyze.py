@@ -160,15 +160,23 @@ def analyze(jobs=4, contract="collector", old="v1", new="v2"):
         report["minimalCounterexamples"] = counterexamples(report["rows"], coverage["axes"], reference)
         return report
 
-def load_policy(path):
+def load_unique_json(path, label):
     def unique_fields(items):
         fields = {}
         for key, value in items:
             if key in fields:
-                raise ValueError(f"duplicate policy field: {key}")
+                raise ValueError(f"duplicate {label} field: {key}")
             fields[key] = value
         return fields
-    return json.loads(Path(path).read_text(), object_pairs_hook=unique_fields)
+
+    def reject_constant(value):
+        raise ValueError(f"nonfinite {label} number: {value}")
+
+    return json.loads(Path(path).read_text(), object_pairs_hook=unique_fields,
+                      parse_constant=reject_constant)
+
+def load_policy(path):
+    return load_unique_json(path, "policy")
 
 def evaluate_policy(report, policy):
     """Evaluate explicit policy over the already validated breaking/retained rows."""
@@ -180,6 +188,87 @@ def evaluate_policy(report, policy):
                                               "axes": sorted(report["coverage"]["axes"])}}) + "\n")
         return checked_json("export", "analysis/policy.cue", str(request), "-e", "result")
 
+def receipt_sources(comparison, has_policy):
+    """Bind the model, witness generator, control and evaluator by exact bytes."""
+    entry = registry()[comparison["contract"]]
+    paths = [ROOT / REGISTRY, ROOT / "analysis/classification.cue",
+             ROOT / "scripts/analyze.py",
+             project_file(entry["schemaFile"], "contracts"),
+             project_file(entry["domainFile"], "analysis"),
+             project_file(entry["control"], "examples")]
+    if has_policy:
+        paths.append(ROOT / "analysis/policy.cue")
+    return {path.relative_to(ROOT).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
+            for path in paths}
+
+def cue_version():
+    version = run("version")
+    if version.returncode or not version.stdout.strip():
+        raise RuntimeError("Unable to identify CUE runtime")
+    return version.stdout.splitlines()[0]
+
+def sha256_json(value):
+    return hashlib.sha256(canonical(value).encode()).hexdigest()
+
+def seal_report(report, policy=None):
+    """Create a content receipt, not a signature or proof of global compatibility."""
+    if "receipt" in report:
+        raise ValueError("Report already has a receipt")
+    receipt = {"format": "seamline-report-v1", "cueVersion": cue_version(),
+               "sourceFiles": receipt_sources(report["comparison"], policy is not None),
+               "policyInput": policy}
+    sealed = {**report, "receipt": receipt}
+    receipt["reportSHA256"] = sha256_json(sealed)
+    return sealed
+
+def verify_report(report, jobs=4, expected_sha256=None):
+    """Check exact source/receipt binding, then replay the complete native CUE corpus.
+
+    A self-consistent hash alone cannot certify acceptance decisions. An optional
+    independently acquired digest additionally binds the identity of the artifact.
+    """
+    if not isinstance(report, dict) or not isinstance(report.get("receipt"), dict):
+        raise ValueError("Missing compatibility report receipt")
+    receipt = report["receipt"]
+    if set(receipt) != {"format", "cueVersion", "sourceFiles", "policyInput", "reportSHA256"}:
+        raise ValueError("Unknown or incomplete receipt fields")
+    if receipt["format"] != "seamline-report-v1":
+        raise ValueError("Unsupported report receipt format")
+    digest = receipt["reportSHA256"]
+    if not isinstance(digest, str) or not re.fullmatch("[0-9a-f]{64}", digest):
+        raise ValueError("Invalid report digest")
+    unsigned = {**report, "receipt": {key: value for key, value in receipt.items()
+                                      if key != "reportSHA256"}}
+    if sha256_json(unsigned) != digest:
+        raise ValueError("Report digest mismatch")
+    if expected_sha256 is not None and digest != expected_sha256:
+        raise ValueError("Report differs from independently supplied digest")
+
+    comparison = report.get("comparison")
+    if (not isinstance(comparison, dict) or set(comparison) != {"contract", "from", "to"}
+            or not all(isinstance(value, str) for value in comparison.values())):
+        raise ValueError("Invalid report comparison")
+    policy = receipt["policyInput"]
+    contracts = registry()
+    if comparison["contract"] not in contracts:
+        raise ValueError("Unknown reported contract")
+    versions = contracts[comparison["contract"]]["versions"]
+    if comparison["from"] not in versions or comparison["to"] not in versions:
+        raise ValueError("Unknown reported version")
+    if receipt["sourceFiles"] != receipt_sources(comparison, policy is not None):
+        raise ValueError("Source fingerprint mismatch")
+    if receipt["cueVersion"] != cue_version():
+        raise ValueError("CUE runtime version mismatch")
+    if policy is not None and not isinstance(policy, dict):
+        raise ValueError("Invalid recorded policy")
+    rebuilt = analyze(jobs, comparison["contract"], comparison["from"], comparison["to"])
+    if policy is not None:
+        rebuilt["policy"] = evaluate_policy(rebuilt, policy)
+    if canonical(seal_report(rebuilt, policy)) != canonical(report):
+        raise ValueError("Report differs from native CUE replay")
+    return {"verified": True, "reportSHA256": digest, "comparison": comparison,
+            "policyPassed": rebuilt["policy"]["passed"] if policy is not None else None}
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--jobs", type=int, choices=range(1, 9), default=4)
@@ -188,15 +277,35 @@ def main():
     parser.add_argument("--to", dest="new", default="v2")
     parser.add_argument("--list-contracts", action="store_true")
     parser.add_argument("--policy", type=Path, help="JSON compatibility gate; exit 3 on policy denial")
+    parser.add_argument("--verify-report", type=Path, help="replay a saved report against the local CUE source")
+    parser.add_argument("--expected-sha256", help="independent expected digest for --verify-report")
     args = parser.parse_args()
     try:
+        if args.verify_report:
+            if args.list_contracts or args.policy or (args.contract, args.old, args.new) != ("collector", "v1", "v2"):
+                raise ValueError("verify-report uses the comparison and policy in the report")
+            if args.expected_sha256 is not None and not re.fullmatch("[0-9a-f]{64}", args.expected_sha256):
+                raise ValueError("expected-sha256 must contain 64 lowercase hex digits")
+            # Bound resource use before parsing untrusted reports.
+            if not args.verify_report.is_file():
+                raise ValueError("Report path must be a regular file")
+            if args.verify_report.stat().st_size > 64 * 1024 * 1024:
+                raise ValueError("Report exceeds 64 MiB verification limit")
+            report = verify_report(load_unique_json(args.verify_report, "report"),
+                                   args.jobs, args.expected_sha256)
+            print(json.dumps(report, sort_keys=True, indent=2, allow_nan=False))
+            return 3 if report["policyPassed"] is False else 0
+        if args.expected_sha256 is not None:
+            raise ValueError("expected-sha256 requires verify-report")
         if args.list_contracts and args.policy:
             raise ValueError("policy requires a contract comparison")
         policy = load_policy(args.policy) if args.policy else None
         report = registry() if args.list_contracts else analyze(args.jobs, args.contract, args.old, args.new)
         if args.policy:
             report["policy"] = evaluate_policy(report, policy)
-    except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired) as exc:
+        if not args.list_contracts:
+            report = seal_report(report, policy)
+    except (OSError, ValueError, RuntimeError, RecursionError, subprocess.TimeoutExpired) as exc:
         print(f"seamline: {exc}", file=sys.stderr)
         return 2
     print(json.dumps(report, sort_keys=True, indent=2, allow_nan=False))
