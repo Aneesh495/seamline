@@ -119,3 +119,32 @@ input/intent, or an evaluator failure. A configuration marked `tls: true` or
 `signing: "hmac"` does not install certificates, keys, or endpoint support:
 operators must provision them before deployment. This CLI emits a candidate,
 not a deployment plan, and cannot establish operational compatibility.
+
+### Replay an individual migration receipt
+
+The migration report also includes a source-bound receipt for its exact
+configuration, operator intent, candidate, changed fields and target verdict.
+Keep the report and the precise source checkout used to produce it; the
+receipt fingerprints the CUE registry, selected contract and transformer,
+both Python evaluators and native CUE version.
+
+```sh
+CUE="$PWD/.build/cue" python3 scripts/migrate.py --verify-report candidate.json
+```
+
+The verifier uses only the input and explicit intent in the saved report, not
+the original input files, and does not write a new configuration. It checks
+the receipt's canonical SHA-256, then executes the native migration again,
+including both schema validations and independent consent and field-diff
+checks. A falsely rehashed candidate or verdict still fails. To bind the
+specific report from a trusted independent channel, pass
+`--expected-sha256 HEX` with its recorded `receipt.reportSHA256`.
+Whitespace does not affect the digest. A changed evaluator, schema,
+transformer or CUE runtime makes a previous receipt unverifiable in this
+checkout; use its original version.
+
+Exit 0 means the receipt replays and the target accepted; exit 3 means a
+verified receipt showing a rejected target, and exit 2 is malformed or
+unverifiable evidence. Reports are bounded to 8 MiB. The checksum is not a
+signature, the replay does not confirm identity or operational readiness,
+and no configuration is deployed.

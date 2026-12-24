@@ -74,3 +74,18 @@ requested value was applied. An internally consistent but unauthorized change
 is rejected even if the target schema would accept it. Native compiler
 validation establishes structural acceptance of a candidate, not whether
 credentials, transport infrastructure or dependent clients are ready.
+
+## Migration receipt boundary
+
+The individual migration and finite-corpus reports are different artifacts.
+A migration receipt binds the exact registry, selected schema, selected
+transformer, both host evaluators and CUE runtime version. It includes the
+source and explicit intent in the hashed canonical payload, along with the
+candidate, native diagnostics and target verdict. Generating a receipt checks
+the source/runtime identity before and after evaluation. Offline verification
+checks the digest and current source identities, then re-executes the registered
+transformer and independently checks the changed fields, v1 and v2 validation.
+The entire canonical report must agree with the recomputed result; an
+internally consistent checksum cannot substitute for the native replay.
+An independently distributed digest additionally identifies a particular
+candidate. Neither is authentication or a declaration of deployment readiness.

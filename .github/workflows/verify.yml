@@ -46,3 +46,6 @@ jobs:
         run: |
           CUE="$PWD/.build/cue" python scripts/migrate.py --contract collector --input examples/old-valid-new-invalid.json --changes examples/collector-migration-intent.json > candidate.json
           python -c 'import json; r=json.load(open("candidate.json")); assert r["targetAccepted"] and len(r["changes"]) == 3'
+          digest=$(python -c 'import json; print(json.load(open("candidate.json"))["receipt"]["reportSHA256"])')
+          CUE="$PWD/.build/cue" python scripts/migrate.py --verify-report candidate.json --expected-sha256 "$digest" > verified-candidate.json
+          python -c 'import json; r=json.load(open("verified-candidate.json")); assert r["verified"] and r["targetAccepted"]'

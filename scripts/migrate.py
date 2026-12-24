@@ -1,13 +1,16 @@
 """Apply an explicit CUE-defined migration and independently validate its output."""
 
 import argparse
+import hashlib
 import json
+import re
 from pathlib import Path
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
 
-from analyze import canonical, checked_json, coordinate, load_unique_json, project_file, registry, validation
+from analyze import (REGISTRY, ROOT, canonical, checked_json, coordinate, cue_version,
+                     load_unique_json, project_file, registry, sha256_json, validation)
 
 
 def field_changes(before, after, prefix=""):
@@ -80,21 +83,110 @@ def migrate(contract, source, intent):
             "targetRejections": target_errors}
 
 
-def read_input(path, label):
-    if not path.is_file() or path.stat().st_size > 1024 * 1024:
-        raise ValueError(f"{label} must be a regular JSON file no larger than 1 MiB")
+def migration_sources(contract):
+    """Bind the exact registry, schemas, transformation and both evaluator sources."""
+    entries = registry()
+    if contract not in entries or "migration" not in entries[contract]:
+        raise ValueError(f"no registered migration for {contract}")
+    entry = entries[contract]
+    paths = [ROOT / REGISTRY, ROOT / "scripts/analyze.py", ROOT / "scripts/migrate.py",
+             project_file(entry["schemaFile"], "contracts"),
+             project_file(entry["migration"]["file"], "migrations")]
+    return {path.relative_to(ROOT).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
+            for path in paths}
+
+
+def receipt_context(contract):
+    return {"format": "seamline-migration-report-v1", "cueVersion": cue_version(),
+            "sourceFiles": migration_sources(contract)}
+
+
+def seal_migration(contract, source, intent):
+    """Evaluate then bind an exact candidate, rejecting source/runtime drift."""
+    context = receipt_context(contract)
+    report = migrate(contract, source, intent)
+    if receipt_context(contract) != context:
+        raise RuntimeError("Migration source or runtime changed during evaluation")
+    sealed = {**report, "receipt": context}
+    context["reportSHA256"] = sha256_json(sealed)
+    return sealed
+
+
+def verify_migration(report, expected_sha256=None):
+    """Verify content identity and replay source, explicit intent and target verdict.
+
+    Checksums are not signatures. A rehashed claim is compared against the
+    independently re-executed native transformation and field consent checks.
+    """
+    fields = {"format", "comparison", "input", "intent", "output", "changes",
+              "targetAccepted", "targetRejections", "receipt"}
+    if not isinstance(report, dict) or set(report) != fields:
+        raise ValueError("Unknown or incomplete migration report fields")
+    if report["format"] != "seamline-migration-v1":
+        raise ValueError("Unsupported migration report format")
+    receipt = report["receipt"]
+    if not isinstance(receipt, dict) or set(receipt) != {
+            "format", "cueVersion", "sourceFiles", "reportSHA256"}:
+        raise ValueError("Unknown or incomplete migration receipt fields")
+    if receipt["format"] != "seamline-migration-report-v1":
+        raise ValueError("Unsupported migration receipt format")
+    digest = receipt["reportSHA256"]
+    if not isinstance(digest, str) or not re.fullmatch("[0-9a-f]{64}", digest):
+        raise ValueError("Invalid report digest")
+    unsigned = {**report, "receipt": {key: value for key, value in receipt.items()
+                                      if key != "reportSHA256"}}
+    if sha256_json(unsigned) != digest:
+        raise ValueError("Report digest mismatch")
+    if expected_sha256 is not None and digest != expected_sha256:
+        raise ValueError("Report differs from independently supplied digest")
+    comparison = report["comparison"]
+    if (not isinstance(comparison, dict) or set(comparison) != {"contract", "from", "to"}
+            or not all(isinstance(value, str) for value in comparison.values())):
+        raise ValueError("Invalid migration comparison")
+    contract = comparison["contract"]
+    context = receipt_context(contract)
+    if receipt["sourceFiles"] != context["sourceFiles"]:
+        raise ValueError("Source fingerprint mismatch")
+    if receipt["cueVersion"] != context["cueVersion"]:
+        raise ValueError("CUE runtime version mismatch")
+    rebuilt = seal_migration(contract, report["input"], report["intent"])
+    if canonical(rebuilt) != canonical(report):
+        raise ValueError("Migration report differs from native CUE replay")
+    return {"verified": True, "reportSHA256": digest, "comparison": rebuilt["comparison"],
+            "targetAccepted": rebuilt["targetAccepted"]}
+
+
+def read_input(path, label, max_mib=1):
+    if not path.is_file() or path.stat().st_size > max_mib * 1024 * 1024:
+        raise ValueError(f"{label} must be a regular JSON file no larger than {max_mib} MiB")
     return load_unique_json(path, label)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--contract", required=True)
-    parser.add_argument("--input", type=Path, required=True)
-    parser.add_argument("--changes", type=Path, required=True)
+    parser.add_argument("--contract")
+    parser.add_argument("--input", type=Path)
+    parser.add_argument("--changes", type=Path)
+    parser.add_argument("--verify-report", type=Path,
+                        help="replay a saved migration candidate with the same local sources")
+    parser.add_argument("--expected-sha256", help="independent expected digest for --verify-report")
     args = parser.parse_args()
     try:
-        report = migrate(args.contract, read_input(args.input, "input"),
-                         read_input(args.changes, "intent"))
+        if args.verify_report is not None:
+            if any(value is not None for value in (args.contract, args.input, args.changes)):
+                raise ValueError("verify-report uses the source and intent from the saved report")
+            if (args.expected_sha256 is not None
+                    and not re.fullmatch("[0-9a-f]{64}", args.expected_sha256)):
+                raise ValueError("expected-sha256 must contain 64 lowercase hex digits")
+            report = verify_migration(read_input(args.verify_report, "report", max_mib=8),
+                                      args.expected_sha256)
+        else:
+            if args.expected_sha256 is not None:
+                raise ValueError("expected-sha256 requires verify-report")
+            if any(value is None for value in (args.contract, args.input, args.changes)):
+                raise ValueError("migration requires --contract, --input and --changes")
+            report = seal_migration(args.contract, read_input(args.input, "input"),
+                                    read_input(args.changes, "intent"))
     except (OSError, ValueError, RuntimeError, RecursionError, subprocess.TimeoutExpired) as exc:
         print(f"seamline: {exc}", file=sys.stderr)
         return 2
