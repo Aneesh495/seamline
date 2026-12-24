@@ -42,7 +42,7 @@ def package(destination):
     entries = list(files())
     with tempfile.TemporaryDirectory(prefix=".seamline-package-", dir=destination.parent) as staging:
         archive = Path(staging) / "source.tar.gz"
-        with archive.open("wb") as raw, gzip.GzipFile(filename="", fileobj=raw, mtime=0) as compressed:
+        with archive.open("wb") as raw, gzip.GzipFile(filename="", mode="wb", fileobj=raw, mtime=0) as compressed:
             with tarfile.open(fileobj=compressed, mode="w", format=tarfile.USTAR_FORMAT) as tar:
                 for relative, content in entries:
                     member = tarfile.TarInfo(f"seamline-{version}/{relative}")

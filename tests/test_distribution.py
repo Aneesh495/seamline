@@ -22,7 +22,8 @@ class DistributionTests(unittest.TestCase):
 
     def package(self, archive):
         result = subprocess.run([sys.executable, str(ROOT / "scripts/package.py"), str(archive)],
-                                capture_output=True, text=True, timeout=30)
+                                capture_output=True, text=True, timeout=30,
+                                env=dict(os.environ, PYTHONWARNINGS="error::FutureWarning"))
         self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_runtime_pin_and_user_help(self):
