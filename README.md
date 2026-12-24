@@ -33,6 +33,6 @@ expected and evaluated combinations, and a deterministic domain digest. The
 runner independently checks that every Cartesian combination appears exactly
 once, not merely that the reported count matches. Reversing a comparison
 preserves the domain and witness identities but exchanges regressions and
-newly accepted cases. The independent finite-domain oracle in the tests is separate from the runtime classification. The tool returns a report even when it discovers a breaking witness; policy gating will be developed separately.
+newly accepted cases. Every rejected witness carries actual compiler field diagnostics; transient source locations are omitted. For each distinct set of rejected fields, the report selects a breaking witness with the fewest changed declared axes relative to the known-good reference, breaking ties by witness SHA-256. This is an exact minimum within the enumerated corpus, not a globally minimal configuration or proof of complete policy coverage. The independent finite-domain oracle in the tests is separate from the runtime classification. The tool returns a report even when it discovers a breaking witness; policy gating will be developed separately.
 
 See [the architecture](docs/architecture.md) for the bounded model and planned product flow.

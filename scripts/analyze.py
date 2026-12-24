@@ -7,6 +7,7 @@ import json
 from itertools import product
 from math import prod
 import os
+import re
 from pathlib import Path
 import subprocess
 import sys
@@ -37,13 +38,54 @@ def project_file(relative, directory):
         raise ValueError("registry path is outside its project directory")
     return path
 
-def accepted(version, fixture, schema):
+def parse_rejections(stderr):
+    """Recognize field-level CUE validation errors; discard volatile source locations."""
+    entries = set()
+    for line in stderr.splitlines():
+        if not line.strip() or line.startswith((" ", "\t")):
+            continue
+        match = re.fullmatch(r"([A-Za-z_][A-Za-z0-9_.]*): (.+):", line)
+        if not match or not match[2].startswith(("conflicting values ", "invalid value ",
+                                                  "incomplete value ", "field not allowed")):
+            raise RuntimeError("Unexpected CUE validation diagnostic")
+        entries.add((match[1], match[2]))
+    if not entries:
+        raise RuntimeError("CUE rejection without a field-level diagnostic")
+    return [{"field": field, "message": message} for field, message in sorted(entries)]
+
+def validation(version, fixture, schema):
     result = run("vet", "-c", "-d", version, str(schema), str(fixture))
     if result.returncode == 0:
-        return True
-    if result.returncode != 1 or not result.stderr.strip():
+        return []
+    if result.returncode != 1:
         raise RuntimeError("Unexpected CUE validation failure")
-    return False
+    return parse_rejections(result.stderr)
+
+def accepted(version, fixture, schema):
+    return not validation(version, fixture, schema)
+
+def coordinate(witness, name):
+    value = witness
+    for segment in name.split("."):
+        if not isinstance(value, dict) or segment not in value:
+            raise RuntimeError(f"Missing declared witness axis: {name}")
+        value = value[segment]
+    return canonical(value)
+
+def counterexamples(rows, axes, control):
+    """Find a minimum Hamming-distance witness per exact rejection-field set."""
+    best = {}
+    for row in rows:
+        if row["state"] != "breaking":
+            continue
+        fields = tuple(sorted({e["field"] for e in row["newRejections"]}))
+        distance = sum(coordinate(row["witness"], name) != coordinate(control, name)
+                       for name in axes)
+        candidate = (distance, row["id"])
+        if fields not in best or candidate < best[fields]:
+            best[fields] = candidate
+    return [{"rejectedFields": list(fields), "changedAxes": distance, "id": identity}
+            for fields, (distance, identity) in sorted(best.items())]
 
 def classify(rows, folder, metadata=None):
     request = folder / "classification.json"
@@ -62,14 +104,6 @@ def verify_coverage(witnesses, coverage):
     if any(len(set(values)) != len(values) for values in encoded_axes):
         raise RuntimeError("Duplicate value in declared witness axis")
     expected_combinations = set(product(*encoded_axes))
-
-    def coordinate(witness, name):
-        value = witness
-        for segment in name.split("."):
-            if not isinstance(value, dict) or segment not in value:
-                raise RuntimeError(f"Missing declared witness axis: {name}")
-            value = value[segment]
-        return canonical(value)
 
     for witness in witnesses:
         identity = tuple(coordinate(witness, name) for name in names)
@@ -106,6 +140,7 @@ def analyze(jobs=4, contract="collector", old="v1", new="v2"):
     metadata = {"comparison": {"contract": contract, "from": old, "to": new},
                 "coverage": verify_coverage(witnesses, coverage)}
 
+    reference = json.loads(control.read_text())
     with TemporaryDirectory(prefix="seamline-") as directory:
         folder = Path(directory)
         def evaluate(item):
@@ -113,11 +148,17 @@ def analyze(jobs=4, contract="collector", old="v1", new="v2"):
             encoded = canonical(witness)
             fixture = folder / f"{index}.json"
             fixture.write_text(encoded + "\n")
+            old_errors = validation(definitions[0], fixture, schema)
+            new_errors = validation(definitions[1], fixture, schema)
             return {"id": hashlib.sha256(encoded.encode()).hexdigest(), "witness": witness,
-                    "oldOK": accepted(definitions[0], fixture, schema), "newOK": accepted(definitions[1], fixture, schema)}
+                    "oldOK": not old_errors, "newOK": not new_errors,
+                    "oldRejections": old_errors, "newRejections": new_errors}
         with ThreadPoolExecutor(max_workers=jobs) as pool:
             rows = list(pool.map(evaluate, enumerate(witnesses)))
-        return classify(rows, folder, metadata)
+        report = classify(rows, folder, metadata)
+        report["referenceWitness"] = reference
+        report["minimalCounterexamples"] = counterexamples(report["rows"], coverage["axes"], reference)
+        return report
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)

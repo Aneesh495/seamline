@@ -38,8 +38,10 @@ class ReportTests(unittest.TestCase):
         self.assertEqual(report["verdict"], "breaking-witness-found")
 
     def test_empty_duplicate_and_tampered_receipts_rejected(self):
-        row = {"id": "a" * 64, "witness": {"kind": "collector"}, "oldOK": True, "newOK": False}
-        cases = ([], [row, row], [dict(row, state="retained")])
+        row = {"id": "a" * 64, "witness": {"kind": "collector"}, "oldOK": True, "newOK": False,
+               "oldRejections": [], "newRejections": [{"field": "kind", "message": "invalid value"}]}
+        cases = ([], [row, row], [dict(row, state="retained")], [dict(row, newRejections=[])],
+                 [dict(row, oldRejections=row["newRejections"])])
         for rows in cases:
             with self.subTest(rows=rows), TemporaryDirectory() as directory:
                 with self.assertRaises(RuntimeError):

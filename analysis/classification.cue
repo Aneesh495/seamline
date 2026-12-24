@@ -3,10 +3,16 @@ package seamline
 import "list"
 
 #Row: {
-	id:      string & =~"^[0-9a-f]{64}$"
-	witness: {...}
-	oldOK:   bool
-	newOK:   bool
+	id:            string & =~"^[0-9a-f]{64}$"
+	witness:       {...}
+	oldOK:         bool
+	newOK:         bool
+	oldRejections: [...{field: string, message: string}]
+	newRejections: [...{field: string, message: string}]
+	if oldOK {oldRejections: []}
+	if !oldOK {oldRejections: [{field: string, message: string}, ...{field: string, message: string}]}
+	if newOK {newRejections: []}
+	if !newOK {newRejections: [{field: string, message: string}, ...{field: string, message: string}]}
 	if oldOK && newOK {
 		state: "retained"
 	}
