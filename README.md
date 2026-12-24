@@ -191,3 +191,39 @@ verified receipt showing a rejected target, and exit 2 is malformed or
 unverifiable evidence. Reports are bounded to 8 MiB. The checksum is not a
 signature, the replay does not confirm identity or operational readiness,
 and no configuration is deployed.
+
+### Batch compatibility gates for CI
+
+A versioned manifest can name up to eight registered comparisons and optional
+inline policies. The runner shares native witness evaluation for repeated
+contract/version pairs, but emits a distinct, complete receipt and policy
+decision for every name in the manifest's original order.
+
+```sh
+seamline compare-batch examples/batch-webhook.json > batch.json
+# The example intentionally returns 3: one policy allows and one denies.
+seamline verify batch batch.json
+```
+
+Each entry has `name`, `contract`, `from`, `to` and optionally `policy`
+(the same policy object accepted by `compare --policy`). The manifest's
+`format` is `seamline-batch-v1`. Names must be unique lowercase identifiers.
+The report includes all named comparisons, their complete finite-corpus
+receipts, counts, and one aggregate decision:
+
+- **denied** (exit 3): at least one explicit policy denied.
+- **allowed** (exit 0): every comparison had an explicit policy and passed it.
+- **unassessed** (exit 0): no explicit denial, but at least one comparison has
+  no policy. An automated deployment gate must require `decision == "allowed"`
+  rather than infer approval from exit zero.
+- Malformed input, evaluator failure or unverifiable evidence (exit 2):
+  no partial JSON is printed.
+
+The batch receipt hashes the canonical manifest, exact batch evaluator and
+native runtime, and contains every individual source-bound report. The
+verifier reconstructs the whole batch from the recorded manifest, including
+all CUE witness decisions; passing a rehashed false decision is not enough.
+Use `--expected-sha256 HEX` with the independently stored
+`receipt.batchSHA256` to identify the specific report. The manifest is
+bounded to 1 MiB and the report to 64 MiB. This is finite-domain evidence,
+not universal schema subsumption, authentication, or deployment permission.

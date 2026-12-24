@@ -10,6 +10,7 @@ bin/seamline
 contracts/collector.cue
 contracts/webhook.cue
 docs/architecture.md
+examples/batch-webhook.json
 examples/both-valid.json
 examples/collector-migration-intent.json
 examples/neither-valid.json
@@ -24,11 +25,13 @@ migrations/collector-v1-v2.cue
 migrations/webhook-v1-v2.cue
 registry/contracts.cue
 scripts/analyze.py
+scripts/batch.py
 scripts/bootstrap-cue.sh
 scripts/migrate.py
 scripts/package-files.txt
 scripts/package.py
 tests/test_analysis.py
+tests/test_batch.py
 tests/test_cli.py
 tests/test_contracts.py
 tests/test_distribution.py

@@ -101,3 +101,16 @@ The source archive includes a sorted explicit manifest of release inputs
 with normalized tar metadata and checksummed gzip bytes, not an embedded native
 runtime. Clean extraction, symlinked command execution and native receipt
 replay from an unrelated directory are verified by the standard suite.
+
+## Batch decision artifact
+
+The batch layer validates a bounded named manifest against the CUE registry
+before evaluation. It caches a native witness report per distinct ordered
+contract/version triple within one invocation; policy evaluation and the
+source-bound receipt are separate for every named comparison. Result order
+matches manifest order. One denied policy denies the batch; missing policy
+is explicitly unassessed and never counted as allowed. Errors return before
+any result document is printed. The canonical aggregate receipt binds the
+manifest, batch implementation, CUE runtime and complete individual receipts.
+Verification re-executes the whole native pipeline rather than trusting
+embedded decisions or their hashes.

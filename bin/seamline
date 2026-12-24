@@ -12,13 +12,15 @@ REQUIRED_CUE = "v0.18.1"
 USAGE = """Usage: seamline <command> [options]
 
   compare                 Evaluate finite configuration compatibility
+  compare-batch           Evaluate a named JSON batch of compatibility gates
   migrate                 Apply an explicitly authorized migration intent
   verify compare REPORT   Replay a saved compatibility receipt
   verify migration REPORT Replay a saved migration receipt
+  verify batch REPORT     Replay an entire saved batch decision
   --version               Show the Seamline distribution version
 
-Run seamline compare --help or seamline migrate --help for options.
-The verify modes accept --expected-sha256 HEX and compare also accepts --jobs.
+Run seamline compare --help, compare-batch --help or migrate --help for options.
+The verify modes accept --expected-sha256 HEX and compare/batch also accept --jobs.
 """
 
 
@@ -54,23 +56,23 @@ def main(argv):
         if args in (["--help"], ["-h"]):
             print(USAGE, end="")
             return 0
-        if len(args) < 2 or args[0] not in ("compare", "migration") or args[1].startswith("-"):
-            print("seamline: verify expects compare or migration followed by REPORT", file=sys.stderr)
+        if len(args) < 2 or args[0] not in ("compare", "migration", "batch") or args[1].startswith("-"):
+            print("seamline: verify expects compare, migration or batch followed by REPORT", file=sys.stderr)
             return 2
         kind, report, *rest = args
-        script = "analyze.py" if kind == "compare" else "migrate.py"
+        script = {"compare": "analyze.py", "migration": "migrate.py", "batch": "batch.py"}[kind]
         parser = argparse.ArgumentParser(prog=f"seamline verify {kind}", allow_abbrev=False)
         parser.add_argument("--expected-sha256")
-        if kind == "compare":
+        if kind in ("compare", "batch"):
             parser.add_argument("--jobs", type=int, choices=range(1, 9))
         options = parser.parse_args(rest)
         args = ["--verify-report", report]
         if options.expected_sha256 is not None:
             args.extend(["--expected-sha256", options.expected_sha256])
-        if kind == "compare" and options.jobs is not None:
+        if kind in ("compare", "batch") and options.jobs is not None:
             args.extend(["--jobs", str(options.jobs)])
-    elif command in ("compare", "migrate"):
-        script = "analyze.py" if command == "compare" else "migrate.py"
+    elif command in ("compare", "migrate", "compare-batch"):
+        script = {"compare": "analyze.py", "migrate": "migrate.py", "compare-batch": "batch.py"}[command]
     else:
         print(f"seamline: unknown command: {command}", file=sys.stderr)
         return 2

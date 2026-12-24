@@ -50,6 +50,21 @@ jobs:
           CUE="$PWD/.build/cue" python scripts/migrate.py --verify-report candidate.json --expected-sha256 "$digest" > verified-candidate.json
           python -c 'import json; r=json.load(open("verified-candidate.json")); assert r["verified"] and r["targetAccepted"]'
 
+      - name: Verify named batch decision and independent digest
+        run: |
+          set +e
+          bin/seamline compare-batch examples/batch-webhook.json > batch.json
+          rc=$?
+          set -e
+          test "$rc" -eq 3
+          digest=$(python -c 'import json; r=json.load(open("batch.json")); assert r["counts"] == {"allowed":1,"denied":1,"unassessed":0}; print(r["receipt"]["batchSHA256"])')
+          set +e
+          bin/seamline verify batch batch.json --expected-sha256 "$digest" > verified-batch.json
+          rc=$?
+          set -e
+          test "$rc" -eq 3
+          python -c 'import json; r=json.load(open("verified-batch.json")); assert r["verified"] and r["decision"] == "denied"'
+
       - name: Build and verify reproducible source distribution
         run: |
           make package

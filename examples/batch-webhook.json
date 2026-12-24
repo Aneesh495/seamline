@@ -1,0 +1,19 @@
+{
+  "format": "seamline-batch-v1",
+  "comparisons": [
+    {
+      "name": "approved",
+      "contract": "webhook",
+      "from": "v1",
+      "to": "v2",
+      "policy": {"maxBreaking": 22, "minRetained": 10, "prohibitedFields": ["retryAttempts"]}
+    },
+    {
+      "name": "strict",
+      "contract": "webhook",
+      "from": "v1",
+      "to": "v2",
+      "policy": {"maxBreaking": 0, "minRetained": 1, "prohibitedFields": []}
+    }
+  ]
+}

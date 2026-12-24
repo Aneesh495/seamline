@@ -32,7 +32,7 @@ class DistributionTests(unittest.TestCase):
             home = Path(directory)
             missing = str(home / "absent")
             for args in (("--help",), ("--version",), ("compare", "--help"), ("migrate", "--help"),
-                         ("verify", "--help")):
+                         ("verify", "--help"), ("compare-batch", "--help")):
                 result = self.command(cli, *args, cwd=home, cue=missing)
                 self.assertEqual(result.returncode, 0, result.stderr)
             for args in (("compare", "--list-contracts"), ("unknown",), ("verify", "unknown", "x")):
@@ -66,7 +66,7 @@ class DistributionTests(unittest.TestCase):
                 self.assertTrue(all(m.isfile() and m.name.startswith(prefix) and m.mtime == 0
                                     and m.uid == 0 and m.gid == 0 for m in members))
                 self.assertFalse(any("/.git/" in n or "/.build/" in n or "__pycache__" in n for n in names))
-                for name in ("scripts/analyze.py", "scripts/migrate.py", "registry/contracts.cue",
+                for name in ("scripts/analyze.py", "scripts/migrate.py", "scripts/batch.py", "registry/contracts.cue",
                              "migrations/webhook-v1-v2.cue", "analysis/classification.cue"):
                     self.assertEqual(tar.extractfile(prefix + name).read(), (ROOT / name).read_bytes())
                 self.assertEqual(tar.getmember(prefix + "bin/seamline").mode, 0o755)
@@ -92,7 +92,7 @@ class DistributionTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             home = Path(directory)
             cli = ROOT / "bin/seamline"
-            for kind in ("compare", "migration"):
+            for kind in ("compare", "migration", "batch"):
                 result = self.command(cli, "verify", kind, "one.json", "--verify-report", "two.json", cwd=home)
                 self.assertEqual(result.returncode, 2)
                 self.assertIn("unrecognized arguments", result.stderr)
@@ -115,7 +115,7 @@ class DistributionTests(unittest.TestCase):
             work = home / "unrelated working directory"
             work.mkdir()
             for name in ("webhook-migration-source.json", "webhook-migration-intent.json",
-                         "policy-strict.json"):
+                         "policy-strict.json", "batch-webhook.json"):
                 (work / name).write_bytes((ROOT / "examples" / name).read_bytes())
 
             # A runtime override relative to the caller must continue to work
@@ -142,6 +142,15 @@ class DistributionTests(unittest.TestCase):
                                  candidate["receipt"]["reportSHA256"], cwd=work, cue=relative_cue)
             self.assertEqual(check.returncode, 0, check.stderr)
             self.assertTrue(json.loads(check.stdout)["verified"])
+
+            batch = self.command(cli, "compare-batch", "batch-webhook.json", cwd=work, cue=relative_cue)
+            self.assertEqual(batch.returncode, 3, batch.stderr)
+            (work / "batch.json").write_text(batch.stdout)
+            batch_report = json.loads(batch.stdout)
+            replay = self.command(cli, "verify", "batch", "batch.json", "--expected-sha256",
+                                  batch_report["receipt"]["batchSHA256"], cwd=work, cue=relative_cue)
+            self.assertEqual(replay.returncode, 3, replay.stderr)
+            self.assertEqual(json.loads(replay.stdout)["decision"], "denied")
 
             # Direct development and installed workflows use exactly the same
             # source-bound receipt, not an install-path-dependent fingerprint.
