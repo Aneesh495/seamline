@@ -51,3 +51,26 @@ against a separate trusted digest) and current source/runtime identity, then
 recomputes the report using native CUE and compares canonical content. A
 fabricated but rehashed decision therefore still fails replay. This is
 reproducible local evidence, not cryptographic signer authentication.
+
+## Explicit migration, not automatic repair
+
+```text
+source JSON -- native vet(v1) --> CUE transformation <-- explicit intent JSON
+                                      |
+                                    output + declared changes
+                                      |
+       independent field diff + registry intent binding + native vet(v2)
+                                      |
+                   accepted candidate or explicit rejected candidate
+```
+
+The migration transformer and allowed intent paths are named in the CUE
+registry. The migration never changes the source object, infers a new
+authentication mechanism, or writes a deployment. The transformation preserves
+fields outside the registered intent and only reduces the tightened numerical
+bounds or opts into stronger security settings. The evaluator separately
+checks each changed field against the explicit intent and verifies that each
+requested value was applied. An internally consistent but unauthorized change
+is rejected even if the target schema would accept it. Native compiler
+validation establishes structural acceptance of a candidate, not whether
+credentials, transport infrastructure or dependent clients are ready.

@@ -1,0 +1,1 @@
+{"kind":"webhook","scheme":"http","delivery":"async","timeoutMs":20000,"retryAttempts":2,"signing":"none"}

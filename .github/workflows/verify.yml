@@ -41,3 +41,8 @@ jobs:
           set -e
           test "$rc" -eq 3
           python -c 'import json; assert json.load(open("verified-migration.json"))["policyPassed"]; assert json.load(open("verified-strict.json"))["policyPassed"] is False'
+
+      - name: Verify documented migration candidate
+        run: |
+          CUE="$PWD/.build/cue" python scripts/migrate.py --contract collector --input examples/old-valid-new-invalid.json --changes examples/collector-migration-intent.json > candidate.json
+          python -c 'import json; r=json.load(open("candidate.json")); assert r["targetAccepted"] and len(r["changes"]) == 3'

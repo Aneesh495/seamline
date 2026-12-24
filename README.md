@@ -33,7 +33,7 @@ expected and evaluated combinations, and a deterministic domain digest. The
 runner independently checks that every Cartesian combination appears exactly
 once, not merely that the reported count matches. Reversing a comparison
 preserves the domain and witness identities but exchanges regressions and
-newly accepted cases. Every rejected witness carries actual compiler field diagnostics; transient source locations are omitted. For each distinct set of rejected fields, the report selects a breaking witness with the fewest changed declared axes relative to the known-good reference, breaking ties by witness SHA-256. This is an exact minimum within the enumerated corpus, not a globally minimal configuration or proof of complete policy coverage. The independent finite-domain oracle in the tests is separate from the runtime classification. The tool returns a report even when it discovers a breaking witness; policy gating will be developed separately.
+newly accepted cases. Every rejected witness carries actual compiler field diagnostics; transient source locations are omitted. For each distinct set of rejected fields, the report selects a breaking witness with the fewest changed declared axes relative to the known-good reference, breaking ties by witness SHA-256. This is an exact minimum within the enumerated corpus, not a globally minimal configuration or proof of complete policy coverage. The independent finite-domain oracle in the tests is separate from the runtime classification. The tool returns a report even when it discovers a breaking witness; policy gating is optional and described below.
 
 See [the architecture](docs/architecture.md) for the bounded model and planned product flow.
 
@@ -82,3 +82,40 @@ and 2 means an invalid or unverifiable report. A content digest is not a
 signature: it cannot establish authorship, and replay establishes only
 compatibility evidence for the declared finite domain, not universal schema
 compatibility.
+
+## Migrate an individual configuration
+
+A compatibility report identifies which concrete configurations break; it does
+not change them. A separate migration command transforms an explicitly selected
+configuration from v1 to v2. CUE owns the registered transformation, field
+constraints, and change log. The caller must explicitly select each change.
+
+```sh
+CUE="$PWD/.build/cue" python3 scripts/migrate.py --contract collector \
+  --input examples/old-valid-new-invalid.json \
+  --changes examples/collector-migration-intent.json > candidate.json
+
+CUE="$PWD/.build/cue" python3 scripts/migrate.py --contract webhook \
+  --input examples/webhook-migration-source.json \
+  --changes examples/webhook-migration-intent.json
+```
+
+| Contract | Allowed intent fields |
+| --- | --- |
+| Collector | `batchSize` (nonincreasing, 1–1024), `tls` (true), `auth` (token) |
+| Webhook | `timeoutMs` (nonincreasing, 100–10000), `scheme` (https), `signing` (hmac) |
+
+Omitted/null fields retain the source values. The tool will not silently change
+exposure, replicas, delivery mode, retry budgets, or security configuration.
+It validates the original against v1, computes a candidate using the registered
+CUE transformation, checks the field-level changes against the explicit intent,
+and independently validates the candidate against v2. The source file is
+never modified. The result contains the source, intent, candidate, exact field
+changes, target acceptance and native CUE target rejection diagnostics.
+
+Exit 0 means the candidate passed v2, 3 means a well-formed transformation
+produced a candidate that still fails v2, and 2 means malformed or disallowed
+input/intent, or an evaluator failure. A configuration marked `tls: true` or
+`signing: "hmac"` does not install certificates, keys, or endpoint support:
+operators must provision them before deployment. This CLI emits a candidate,
+not a deployment plan, and cannot establish operational compatibility.
