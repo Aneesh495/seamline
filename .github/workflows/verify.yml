@@ -22,3 +22,12 @@ jobs:
         run: |
           make demo > report.json
           python -m json.tool report.json > /dev/null
+      - name: Verify compatibility policy CI exit codes
+        run: |
+          set +e
+          CUE="$PWD/.build/cue" python scripts/analyze.py --contract webhook --policy examples/policy-strict.json > strict.json
+          rc=$?
+          set -e
+          test "$rc" -eq 3
+          CUE="$PWD/.build/cue" python scripts/analyze.py --contract webhook --policy examples/policy-webhook-migration.json > migration.json
+          python -c 'import json; assert not json.load(open("strict.json"))["policy"]["passed"]; assert json.load(open("migration.json"))["policy"]["passed"]'

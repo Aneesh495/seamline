@@ -160,6 +160,26 @@ def analyze(jobs=4, contract="collector", old="v1", new="v2"):
         report["minimalCounterexamples"] = counterexamples(report["rows"], coverage["axes"], reference)
         return report
 
+def load_policy(path):
+    def unique_fields(items):
+        fields = {}
+        for key, value in items:
+            if key in fields:
+                raise ValueError(f"duplicate policy field: {key}")
+            fields[key] = value
+        return fields
+    return json.loads(Path(path).read_text(), object_pairs_hook=unique_fields)
+
+def evaluate_policy(report, policy):
+    """Evaluate explicit policy over the already validated breaking/retained rows."""
+    rows = [{key: row[key] for key in ("id", "state", "newRejections")}
+            for row in report["rows"]]
+    with TemporaryDirectory(prefix="seamline-policy-") as directory:
+        request = Path(directory) / "request.json"
+        request.write_text(canonical({"request": {"policy": policy, "rows": rows,
+                                              "axes": sorted(report["coverage"]["axes"])}}) + "\n")
+        return checked_json("export", "analysis/policy.cue", str(request), "-e", "result")
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--jobs", type=int, choices=range(1, 9), default=4)
@@ -167,14 +187,20 @@ def main():
     parser.add_argument("--from", dest="old", default="v1")
     parser.add_argument("--to", dest="new", default="v2")
     parser.add_argument("--list-contracts", action="store_true")
+    parser.add_argument("--policy", type=Path, help="JSON compatibility gate; exit 3 on policy denial")
     args = parser.parse_args()
     try:
+        if args.list_contracts and args.policy:
+            raise ValueError("policy requires a contract comparison")
+        policy = load_policy(args.policy) if args.policy else None
         report = registry() if args.list_contracts else analyze(args.jobs, args.contract, args.old, args.new)
+        if args.policy:
+            report["policy"] = evaluate_policy(report, policy)
     except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired) as exc:
         print(f"seamline: {exc}", file=sys.stderr)
         return 2
     print(json.dumps(report, sort_keys=True, indent=2, allow_nan=False))
-    return 0
+    return 3 if args.policy and not report["policy"]["passed"] else 0
 
 if __name__ == "__main__":
     sys.exit(main())

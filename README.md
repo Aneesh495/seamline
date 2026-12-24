@@ -36,3 +36,22 @@ preserves the domain and witness identities but exchanges regressions and
 newly accepted cases. Every rejected witness carries actual compiler field diagnostics; transient source locations are omitted. For each distinct set of rejected fields, the report selects a breaking witness with the fewest changed declared axes relative to the known-good reference, breaking ties by witness SHA-256. This is an exact minimum within the enumerated corpus, not a globally minimal configuration or proof of complete policy coverage. The independent finite-domain oracle in the tests is separate from the runtime classification. The tool returns a report even when it discovers a breaking witness; policy gating will be developed separately.
 
 See [the architecture](docs/architecture.md) for the bounded model and planned product flow.
+
+## Gate compatibility in CI
+
+Supply an explicit JSON policy to evaluate the real, finite witness comparison:
+
+```sh
+CUE=.build/cue python3 scripts/analyze.py --contract webhook --policy examples/policy-strict.json > report.json
+```
+
+The policy specifies a maximum count of breaking witnesses, minimum count of
+retained witnesses, and declared rejection fields that must never appear in a
+breaking witness. The gate derives counts directly from the validated rows and
+reports the IDs of prohibited witnesses, not just a yes/no verdict. A malformed
+policy, unknown/duplicate field or tool failure returns exit 2 with no success
+report. A valid policy that fails returns exit 3 with the complete JSON receipt.
+A valid passing policy returns exit 0. The migration example allows exactly the
+current webhook corpus's limited breaking budget; this is not a claim of global
+compatibility. CI or an operator can instead use the strict policy to forbid
+all observed breaking changes.
