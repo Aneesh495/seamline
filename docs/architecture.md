@@ -15,7 +15,7 @@ flowchart LR
 
 Each concrete witness is evaluated against both versions. An old-valid and new-invalid witness is a reproducible compatibility regression. An old-invalid and new-valid witness is newly supported. A witness rejected by both is diagnostic, not a regression. Zero regressions only supports the explicitly explored finite domain, not the complete set of possible CUE values.
 
-The product will preserve the original fixture and deterministic evaluation receipt. An independent test oracle checks the bounded model against concrete expectations. The outer CLI will handle file IO and process execution, while contracts, witness generation, classification and policy remain in CUE.
+The product preserves the original fixture and deterministic evaluation receipt. An independent test oracle checks the bounded model against concrete expectations. The outer CLI handles file IO and process execution, while contracts, witness generation, classification and policy remain in CUE.
 
 The registry is defined and validated in CUE, with named contract families,
 version selectors, finite domain declarations and known-good controls. Its
@@ -114,3 +114,26 @@ any result document is printed. The canonical aggregate receipt binds the
 manifest, batch implementation, CUE runtime and complete individual receipts.
 Verification re-executes the whole native pipeline rather than trusting
 embedded decisions or their hashes.
+
+
+## Local workspace boundary
+
+The installed tool and user model have separate trust and receipt namespaces.
+An explicit workspace supplies only a bounded native CUE registry, schema,
+domain and JSON reference. Each registry reference is validated as a direct
+filename with a definition selector, and each source is opened by directory
+descriptor with non-following, nonblocking flags and a regular-file check.
+The evaluation snapshot contains only the registered source bytes; no
+workspace Python or shell scripts, CUE modules or extra files are executed.
+A clean module cache/configuration and disabled remote registry constrain
+the dependency model. The actual native evaluator runs from the temporary
+snapshot, while classification and policy use the installed sources.
+
+Receipts hash the selected local model bytes under `workspace/` keys, alongside
+the installed evaluator/classifier/policy fingerprints. Source drift during
+the command aborts before stdout is committed. A moved, byte-identical
+workspace therefore has identical evidence; a changed workspace or a
+default-registry replay cannot accidentally certify it. This is a snapshot
+and reproducibility boundary for trusted models, not a complete resource
+sandbox for untrusted arbitrary CUE. Explicit user-defined migrations are
+not yet in scope.

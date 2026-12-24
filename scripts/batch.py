@@ -10,7 +10,7 @@ import subprocess
 import sys
 
 from analyze import (analyze, canonical, cue_version, evaluate_policy, registry,
-                     receipt_sources, seal_report, sha256_json)
+                     receipt_sources, seal_report, sha256_json, workspace_scope)
 
 FORMAT = "seamline-batch-v1"
 REPORT_FORMAT = "seamline-batch-report-v1"
@@ -162,6 +162,7 @@ def main(argv=None):
     parser.add_argument("--verify-report", type=Path)
     parser.add_argument("--jobs", type=int, choices=range(1, 9), default=4)
     parser.add_argument("--expected-sha256")
+    parser.add_argument("--workspace", type=Path, help="trusted local contract workspace")
     args = parser.parse_args(argv)
     try:
         if (args.manifest is None) == (args.verify_report is None):
@@ -169,16 +170,17 @@ def main(argv=None):
         if args.expected_sha256 is not None:
             if args.verify_report is None or not re.fullmatch("[0-9a-f]{64}", args.expected_sha256):
                 raise ValueError("expected-sha256 requires a receipt and 64 lowercase hex digits")
-        if args.verify_report is not None:
-            report = verify_batch(load_bounded(args.verify_report, MAX_REPORT), args.jobs, args.expected_sha256)
-        else:
-            report = build_batch(load_bounded(args.manifest, MAX_MANIFEST), args.jobs)
+        with workspace_scope(args.workspace):
+            if args.verify_report is not None:
+                report = verify_batch(load_bounded(args.verify_report, MAX_REPORT), args.jobs, args.expected_sha256)
+            else:
+                report = build_batch(load_bounded(args.manifest, MAX_MANIFEST), args.jobs)
         # Emit exactly one canonical document (including newline), within the
         # same size limit the verifier accepts.
         output = canonical(report) + "\n"
         if len(output.encode("utf-8")) > MAX_REPORT:
             raise ValueError("Batch report exceeds verification limit")
-    except (OSError, ValueError, RuntimeError, RecursionError, subprocess.TimeoutExpired) as exc:
+    except (OSError, ValueError, RuntimeError, KeyError, TypeError, RecursionError, subprocess.TimeoutExpired) as exc:
         print(f"seamline: {exc}", file=sys.stderr)
         return 2
     print(output, end="")

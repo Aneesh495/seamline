@@ -78,7 +78,57 @@ once, not merely that the reported count matches. Reversing a comparison
 preserves the domain and witness identities but exchanges regressions and
 newly accepted cases. Every rejected witness carries actual compiler field diagnostics; transient source locations are omitted. For each distinct set of rejected fields, the report selects a breaking witness with the fewest changed declared axes relative to the known-good reference, breaking ties by witness SHA-256. This is an exact minimum within the enumerated corpus, not a globally minimal configuration or proof of complete policy coverage. The independent finite-domain oracle in the tests is separate from the runtime classification. The tool returns a report even when it discovers a breaking witness; policy gating is optional and described below.
 
-See [the architecture](docs/architecture.md) for the bounded model and planned product flow.
+See [the architecture](docs/architecture.md) for the bounded model and product flow.
+
+## Compare your own contract workspace
+
+A trusted local workspace can define its own named versioned CUE schemas,
+finite domains and reference fixtures without modifying the installed tool.
+Copy the complete [retention example](examples/workspaces/retention) as a
+starting point:
+
+```text
+retention/
+  registry/contracts.cue
+  contracts/retention.cue
+  analysis/retention-domain.cue
+  examples/reference.json
+```
+
+```sh
+seamline compare --workspace ./retention --list-contracts
+seamline compare --workspace ./retention --contract retention > report.json
+seamline verify compare report.json --workspace ./retention
+```
+
+The registry exports `registry`, mapping a lowercase contract identifier to
+`schemaFile`, `domainFile`, `control`, and named `versions`. Each version
+contains exactly one explicit CUE definition selector, e.g. `v1: definition:
+"#V1"`. Files must be direct, lower-case filenames in the corresponding
+directories; no traversal, symlinks, expression selectors, or nonregular
+files. A workspace supports 1–16 contracts and 2–16 versions per contract,
+with a 1 MiB limit per model input. The domain exports `coverage.axes`,
+`coverage.expected`, and `witnesses` as in the bundled examples. The
+reference must be a JSON object accepted by both selected schemas.
+
+The tool snapshots those named model files into a temporary evaluation folder,
+disables remote CUE registries, uses a fresh module cache/configuration, and
+uses the installation's classifier and policy evaluator rather than executable
+files from the workspace. Native built-in CUE functions may be used; external
+module dependencies are not supported. Treat the workspace as trusted local
+input, not as a sandbox for adversarial CUE programs. Exact source bytes are
+checked again before output; concurrent source changes invalidate the
+comparison. Receipt paths are workspace-relative and prefixed `workspace/`,
+so an unchanged workspace may be copied to another directory and replayed.
+Verification requires explicitly supplying the workspace again. Relative
+paths are resolved from the caller's directory. `compare-batch` and
+`verify batch` also accept `--workspace`. Custom migrations are not
+supported: migration commands use only the bundled transformer registry.
+
+The example compares retention days and synchronous/asynchronous modes:
+10 independently enumerable cases, 2 retained, 6 breaking, 2 outside both.
+Use an explicit policy for a blocking CI decision; a report by itself is not
+an authorization to deploy.
 
 ## Gate compatibility in CI
 

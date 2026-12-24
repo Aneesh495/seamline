@@ -2,6 +2,7 @@
 
 import argparse
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 import hashlib
 import json
 from itertools import product
@@ -10,18 +11,130 @@ import os
 import re
 from pathlib import Path
 import subprocess
+import stat
+import shutil
 import sys
 from tempfile import TemporaryDirectory
 
 ROOT = Path(__file__).resolve().parents[1]
 CUE = os.environ.get("CUE", "cue")
 REGISTRY = "registry/contracts.cue"
+WORKSPACE = None
+MAX_WORKSPACE_FILE = 1024 * 1024
+MAX_WORKSPACE_CONTRACTS = 16
+WORKSPACE_FIELDS = {
+    "schemaFile": r"contracts/[a-z][a-z0-9-]*[.]cue",
+    "domainFile": r"analysis/[a-z][a-z0-9-]*[.]cue",
+    "control": r"examples/[a-z][a-z0-9-]*[.]json",
+}
+
+
+def workspace_data(root_fd, relative):
+    """Read exact bounded bytes without following workspace symlinks or FIFOs."""
+    parts = relative.split("/")
+    if any(part in ("", ".", "..") for part in parts):
+        raise ValueError("Invalid workspace path")
+    parent = os.dup(root_fd)
+    try:
+        for part in parts[:-1]:
+            child = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=parent)
+            os.close(parent)
+            parent = child
+        fd = os.open(parts[-1], os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=parent)
+        with os.fdopen(fd, "rb") as stream:
+            info = os.fstat(stream.fileno())
+            if not stat.S_ISREG(info.st_mode):
+                raise ValueError("Workspace source must be a regular file")
+            if info.st_size > MAX_WORKSPACE_FILE:
+                raise ValueError("Workspace source exceeds 1 MiB")
+            data = stream.read(MAX_WORKSPACE_FILE + 1)
+            if len(data) > MAX_WORKSPACE_FILE:
+                raise ValueError("Workspace source exceeds 1 MiB")
+            return data
+    finally:
+        os.close(parent)
+
+
+def validate_workspace_registry(entries):
+    if not isinstance(entries, dict) or not 1 <= len(entries) <= MAX_WORKSPACE_CONTRACTS:
+        raise ValueError("Workspace registry requires 1 to 16 named contracts")
+    for name, entry in entries.items():
+        if not re.fullmatch(r"[a-z][a-z0-9-]*", name):
+            raise ValueError("Invalid workspace contract name")
+        if not isinstance(entry, dict) or set(entry) != {*WORKSPACE_FIELDS, "versions"}:
+            raise ValueError("Workspace registry permits only schema, domain, control and versions")
+        for field, pattern in WORKSPACE_FIELDS.items():
+            if not isinstance(entry[field], str) or not re.fullmatch(pattern, entry[field]):
+                raise ValueError(f"Invalid workspace registry {field}")
+        versions = entry["versions"]
+        if not isinstance(versions, dict) or not 2 <= len(versions) <= 16:
+            raise ValueError("Workspace contract requires 2 to 16 versions")
+        for version, definition in versions.items():
+            if (not re.fullmatch(r"v[1-9][0-9]*", version) or not isinstance(definition, dict)
+                    or set(definition) != {"definition"} or not isinstance(definition["definition"], str)
+                    or not re.fullmatch(r"#[A-Z][A-Za-z0-9]*", definition["definition"])):
+                raise ValueError("Invalid workspace version definition")
+
+
+@contextmanager
+def workspace_scope(source):
+    """Snapshot trusted local model inputs; never load arbitrary workspace scripts.
+
+    Native CUE runs only export/eval/vet, in a fresh directory with an empty
+    module cache and registry disabled. All returned source fingerprints are
+    relative to this immutable snapshot, not to the caller's absolute path.
+    """
+    global WORKSPACE
+    if source is None:
+        yield
+        return
+    if WORKSPACE is not None:
+        raise ValueError("Nested workspace not supported")
+    root_fd = os.open(source, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        with TemporaryDirectory(prefix="seamline-workspace-") as directory:
+            WORKSPACE = Path(directory)
+            copied = {}
+            def snapshot(relative):
+                if relative not in copied:
+                    copied[relative] = workspace_data(root_fd, relative)
+                    target = WORKSPACE / relative
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    target.write_bytes(copied[relative])
+            try:
+                snapshot(REGISTRY)
+                entries = registry()
+                for entry in entries.values():
+                    for field in WORKSPACE_FIELDS:
+                        snapshot(entry[field])
+                    control = load_unique_json(WORKSPACE / entry["control"], "workspace control")
+                    if not isinstance(control, dict):
+                        raise ValueError("Workspace control must be a JSON object")
+                    canonical(control)
+                yield
+                if any(workspace_data(root_fd, path) != data for path, data in copied.items()):
+                    raise ValueError("Workspace sources changed during evaluation")
+            finally:
+                WORKSPACE = None
+    finally:
+        os.close(root_fd)
+
 
 def canonical(value):
     return json.dumps(value, sort_keys=True, separators=(",", ":"), allow_nan=False)
 
 def run(*args):
-    return subprocess.run([CUE, *args], cwd=ROOT, capture_output=True, text=True, timeout=15)
+    if WORKSPACE is None:
+        return subprocess.run([CUE, *args], cwd=ROOT, capture_output=True, text=True, timeout=15)
+    executable = shutil.which(CUE)
+    if executable is None:
+        raise ValueError("CUE executable unavailable")
+    env = dict(os.environ, CUE_REGISTRY="none", CUE_CACHE_DIR=str(WORKSPACE / ".cue-cache"),
+               CUE_CONFIG_DIR=str(WORKSPACE / ".cue-config"))
+    env.pop("CUE_DEBUG", None)
+    env.pop("CUE_EXPERIMENT", None)
+    return subprocess.run([str(Path(executable).resolve()), *args], cwd=WORKSPACE,
+                          env=env, capture_output=True, text=True, timeout=15)
 
 def checked_json(*args):
     result = run(*args)
@@ -30,11 +143,15 @@ def checked_json(*args):
     return json.loads(result.stdout)
 
 def registry():
-    return checked_json("export", REGISTRY, "-e", "registry")
+    entries = checked_json("export", REGISTRY, "-e", "registry")
+    if WORKSPACE is not None:
+        validate_workspace_registry(entries)
+    return entries
 
 def project_file(relative, directory):
-    path = (ROOT / relative).resolve(strict=True)
-    if not path.is_relative_to(ROOT / directory) or not path.is_file():
+    root = WORKSPACE if WORKSPACE is not None else ROOT
+    path = (root / relative).resolve(strict=True)
+    if not path.is_relative_to(root / directory) or not path.is_file():
         raise ValueError("registry path is outside its project directory")
     return path
 
@@ -90,7 +207,7 @@ def counterexamples(rows, axes, control):
 def classify(rows, folder, metadata=None):
     request = folder / "classification.json"
     request.write_text(canonical({"report": {"rows": rows, **(metadata or {})}}) + "\n")
-    return checked_json("export", "analysis/classification.cue", str(request), "-e", "report")
+    return checked_json("export", str(ROOT / "analysis/classification.cue"), str(request), "-e", "report")
 
 def verify_coverage(witnesses, coverage):
     """Verify the bounded Cartesian declaration instead of trusting its count."""
@@ -186,20 +303,23 @@ def evaluate_policy(report, policy):
         request = Path(directory) / "request.json"
         request.write_text(canonical({"request": {"policy": policy, "rows": rows,
                                               "axes": sorted(report["coverage"]["axes"])}}) + "\n")
-        return checked_json("export", "analysis/policy.cue", str(request), "-e", "result")
+        return checked_json("export", str(ROOT / "analysis/policy.cue"), str(request), "-e", "result")
 
 def receipt_sources(comparison, has_policy):
     """Bind the model, witness generator, control and evaluator by exact bytes."""
     entry = registry()[comparison["contract"]]
-    paths = [ROOT / REGISTRY, ROOT / "analysis/classification.cue",
-             ROOT / "scripts/analyze.py",
-             project_file(entry["schemaFile"], "contracts"),
-             project_file(entry["domainFile"], "analysis"),
-             project_file(entry["control"], "examples")]
+    tool_files = [ROOT / "analysis/classification.cue", ROOT / "scripts/analyze.py"]
     if has_policy:
-        paths.append(ROOT / "analysis/policy.cue")
-    return {path.relative_to(ROOT).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
-            for path in paths}
+        tool_files.append(ROOT / "analysis/policy.cue")
+    base = WORKSPACE if WORKSPACE is not None else ROOT
+    model_files = [base / REGISTRY, project_file(entry["schemaFile"], "contracts"),
+                   project_file(entry["domainFile"], "analysis"), project_file(entry["control"], "examples")]
+    result = {path.relative_to(ROOT).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
+              for path in tool_files}
+    prefix = "workspace/" if WORKSPACE is not None else ""
+    result.update({prefix + path.relative_to(base).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
+                   for path in model_files})
+    return result
 
 def cue_version():
     version = run("version")
@@ -276,40 +396,46 @@ def main():
     parser.add_argument("--from", dest="old", default="v1")
     parser.add_argument("--to", dest="new", default="v2")
     parser.add_argument("--list-contracts", action="store_true")
+    parser.add_argument("--workspace", type=Path, help="trusted local contract workspace")
     parser.add_argument("--policy", type=Path, help="JSON compatibility gate; exit 3 on policy denial")
     parser.add_argument("--verify-report", type=Path, help="replay a saved report against the local CUE source")
     parser.add_argument("--expected-sha256", help="independent expected digest for --verify-report")
     args = parser.parse_args()
     try:
-        if args.verify_report:
-            if args.list_contracts or args.policy or (args.contract, args.old, args.new) != ("collector", "v1", "v2"):
-                raise ValueError("verify-report uses the comparison and policy in the report")
-            if args.expected_sha256 is not None and not re.fullmatch("[0-9a-f]{64}", args.expected_sha256):
-                raise ValueError("expected-sha256 must contain 64 lowercase hex digits")
-            # Bound resource use before parsing untrusted reports.
-            if not args.verify_report.is_file():
-                raise ValueError("Report path must be a regular file")
-            if args.verify_report.stat().st_size > 64 * 1024 * 1024:
-                raise ValueError("Report exceeds 64 MiB verification limit")
-            report = verify_report(load_unique_json(args.verify_report, "report"),
-                                   args.jobs, args.expected_sha256)
-            print(json.dumps(report, sort_keys=True, indent=2, allow_nan=False))
-            return 3 if report["policyPassed"] is False else 0
-        if args.expected_sha256 is not None:
-            raise ValueError("expected-sha256 requires verify-report")
-        if args.list_contracts and args.policy:
-            raise ValueError("policy requires a contract comparison")
-        policy = load_policy(args.policy) if args.policy else None
-        report = registry() if args.list_contracts else analyze(args.jobs, args.contract, args.old, args.new)
-        if args.policy:
-            report["policy"] = evaluate_policy(report, policy)
-        if not args.list_contracts:
-            report = seal_report(report, policy)
-    except (OSError, ValueError, RuntimeError, RecursionError, subprocess.TimeoutExpired) as exc:
+        with workspace_scope(args.workspace):
+            report, status = execute(args)
+        print(json.dumps(report, sort_keys=True, indent=2, allow_nan=False))
+        return status
+    except (OSError, ValueError, RuntimeError, KeyError, TypeError, RecursionError, subprocess.TimeoutExpired) as exc:
         print(f"seamline: {exc}", file=sys.stderr)
         return 2
-    print(json.dumps(report, sort_keys=True, indent=2, allow_nan=False))
-    return 3 if args.policy and not report["policy"]["passed"] else 0
+
+
+def execute(args):
+    if args.verify_report:
+        if args.list_contracts or args.policy or (args.contract, args.old, args.new) != ("collector", "v1", "v2"):
+            raise ValueError("verify-report uses the comparison and policy in the report")
+        if args.expected_sha256 is not None and not re.fullmatch("[0-9a-f]{64}", args.expected_sha256):
+            raise ValueError("expected-sha256 must contain 64 lowercase hex digits")
+        # Bound resource use before parsing untrusted reports.
+        if not args.verify_report.is_file():
+            raise ValueError("Report path must be a regular file")
+        if args.verify_report.stat().st_size > 64 * 1024 * 1024:
+            raise ValueError("Report exceeds 64 MiB verification limit")
+        report = verify_report(load_unique_json(args.verify_report, "report"),
+                               args.jobs, args.expected_sha256)
+        return report, 3 if report["policyPassed"] is False else 0
+    if args.expected_sha256 is not None:
+        raise ValueError("expected-sha256 requires verify-report")
+    if args.list_contracts and args.policy:
+        raise ValueError("policy requires a contract comparison")
+    policy = load_policy(args.policy) if args.policy else None
+    report = registry() if args.list_contracts else analyze(args.jobs, args.contract, args.old, args.new)
+    if args.policy:
+        report["policy"] = evaluate_policy(report, policy)
+    if not args.list_contracts:
+        report = seal_report(report, policy)
+    return report, 3 if args.policy and not report["policy"]["passed"] else 0
 
 if __name__ == "__main__":
     sys.exit(main())

@@ -65,6 +65,13 @@ jobs:
           test "$rc" -eq 3
           python -c 'import json; r=json.load(open("verified-batch.json")); assert r["verified"] and r["decision"] == "denied"'
 
+      - name: Verify third-party local workspace and its receipt
+        run: |
+          bin/seamline compare --workspace examples/workspaces/retention --contract retention > retention.json
+          python -c 'import json; r=json.load(open("retention.json")); assert r["counts"] == {"total":10,"retained":2,"breaking":6,"introduced":0,"outside":2}'
+          bin/seamline verify compare retention.json --workspace examples/workspaces/retention > verified-retention.json
+          python -c 'import json; assert json.load(open("verified-retention.json"))["verified"]'
+
       - name: Build and verify reproducible source distribution
         run: |
           make package

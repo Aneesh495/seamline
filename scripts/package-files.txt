@@ -21,6 +21,10 @@ examples/policy-webhook-migration.json
 examples/webhook-both-valid.json
 examples/webhook-migration-intent.json
 examples/webhook-migration-source.json
+examples/workspaces/retention/analysis/retention-domain.cue
+examples/workspaces/retention/contracts/retention.cue
+examples/workspaces/retention/examples/reference.json
+examples/workspaces/retention/registry/contracts.cue
 migrations/collector-v1-v2.cue
 migrations/webhook-v1-v2.cue
 registry/contracts.cue
@@ -41,3 +45,4 @@ tests/test_migrations.py
 tests/test_policy.py
 tests/test_receipts.py
 tests/test_registry.py
+tests/test_workspace.py

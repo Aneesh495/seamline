@@ -20,7 +20,8 @@ USAGE = """Usage: seamline <command> [options]
   --version               Show the Seamline distribution version
 
 Run seamline compare --help, compare-batch --help or migrate --help for options.
-The verify modes accept --expected-sha256 HEX and compare/batch also accept --jobs.
+The verify modes accept --expected-sha256 HEX. Compare/batch also accept --jobs
+and --workspace PATH for trusted local contracts.
 """
 
 
@@ -65,12 +66,15 @@ def main(argv):
         parser.add_argument("--expected-sha256")
         if kind in ("compare", "batch"):
             parser.add_argument("--jobs", type=int, choices=range(1, 9))
+            parser.add_argument("--workspace")
         options = parser.parse_args(rest)
         args = ["--verify-report", report]
         if options.expected_sha256 is not None:
             args.extend(["--expected-sha256", options.expected_sha256])
         if kind in ("compare", "batch") and options.jobs is not None:
             args.extend(["--jobs", str(options.jobs)])
+        if kind in ("compare", "batch") and options.workspace is not None:
+            args.extend(["--workspace", options.workspace])
     elif command in ("compare", "migrate", "compare-batch"):
         script = {"compare": "analyze.py", "migrate": "migrate.py", "compare-batch": "batch.py"}[command]
     else:
