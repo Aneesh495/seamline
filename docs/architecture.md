@@ -193,3 +193,8 @@ graph model as rollout-plan. A second native model validates result alignment,
 enforces a prefix of planned waves and suppresses every output in a denied
 wave. Python resolves exact route fingerprints, dispatches the native plan
 and seals replay evidence. Neither mode mutates any deployment or source.
+
+Optional output predicates are projected from the validated manifest, require
+a direct graph edge, and compare candidate outputs with accepted previous-wave
+outputs inside CUE. Missing fields and type incompatibility are explicit denial
+witnesses. The host does not select or evaluate predicate semantics.
