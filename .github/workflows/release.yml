@@ -1,0 +1,47 @@
+name: Publish declared source preview
+on:
+  push:
+    branches: [main]
+    paths: [release/preview.json]
+  pull_request:
+    paths:
+      - release/preview.json
+      - .github/workflows/release.yml
+      - scripts/publish_preview.py
+      - tests/test_release.py
+
+permissions:
+  contents: read
+concurrency:
+  group: seamline-source-preview
+  cancel-in-progress: false
+jobs:
+  verify:
+    uses: ./.github/workflows/verify.yml
+    permissions:
+      contents: read
+  publish:
+    needs: verify
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository_id == '1509242651'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: seamline-source
+          path: verified
+      - name: Match verified artifact to exact checked-out source
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          make package
+          cmp dist/seamline-0.2.0-preview.tar.gz verified/seamline-0.2.0-preview.tar.gz
+          cmp dist/seamline-0.2.0-preview.tar.gz.sha256 verified/seamline-0.2.0-preview.tar.gz.sha256
+      - name: Publish and read back exact preview assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/publish_preview.py verified

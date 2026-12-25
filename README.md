@@ -13,10 +13,10 @@ at execution time. Build and check the archive from a source checkout:
 
 ```sh
 make package
-(cd dist && sha256sum -c seamline-0.1.0-preview.tar.gz.sha256)
+(cd dist && sha256sum -c seamline-0.2.0-preview.tar.gz.sha256)
 mkdir -p "$HOME/.local/share" "$HOME/.local/bin"
-tar -xzf dist/seamline-0.1.0-preview.tar.gz -C "$HOME/.local/share"
-ln -s "$HOME/.local/share/seamline-0.1.0-preview/bin/seamline" "$HOME/.local/bin/seamline"
+tar -xzf dist/seamline-0.2.0-preview.tar.gz -C "$HOME/.local/share"
+ln -s "$HOME/.local/share/seamline-0.2.0-preview/bin/seamline" "$HOME/.local/bin/seamline"
 ```
 
 Use a fresh installation directory for the archive; the packager will not

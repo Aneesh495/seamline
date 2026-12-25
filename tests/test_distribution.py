@@ -11,7 +11,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 CUE = str(Path(os.environ.get("CUE", ROOT / ".build/cue")).resolve())
-VERSION = "0.1.0-preview"
+VERSION = "0.2.0-preview"
 
 
 class DistributionTests(unittest.TestCase):
