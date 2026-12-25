@@ -232,6 +232,18 @@ def verify_coverage(witnesses, coverage):
     digest = hashlib.sha256(canonical(coverage).encode()).hexdigest()
     return {**coverage, "domainSHA256": digest}
 
+def comparison_control(entry, old, new):
+    """Use an explicit shared version-specific control when needed.
+
+    A conflicting pair of declared controls is not silently resolved by
+    direction. The selected witness must still pass both native schemas.
+    """
+    controls={entry["versions"][v]["control"] for v in (old,new)
+              if "control" in entry["versions"][v]}
+    if len(controls)>1:
+        raise ValueError("Versions declare conflicting reference controls")
+    return next(iter(controls)) if controls else entry["control"]
+
 def analyze(jobs=4, contract="collector", old="v1", new="v2"):
     contracts = registry()
     if contract not in contracts:
@@ -242,7 +254,7 @@ def analyze(jobs=4, contract="collector", old="v1", new="v2"):
         raise ValueError(f"unknown version for {contract}: {old} -> {new}")
     schema = project_file(entry["schemaFile"], "contracts")
     domain = project_file(entry["domainFile"], "analysis")
-    control = project_file(entry["control"], "examples")
+    control = project_file(comparison_control(entry, old, new), "examples")
     definitions = (versions[old]["definition"], versions[new]["definition"])
 
     # A schema or selector error is not evidence that all inputs are rejected.
@@ -313,7 +325,8 @@ def receipt_sources(comparison, has_policy):
         tool_files.append(ROOT / "analysis/policy.cue")
     base = WORKSPACE if WORKSPACE is not None else ROOT
     model_files = [base / REGISTRY, project_file(entry["schemaFile"], "contracts"),
-                   project_file(entry["domainFile"], "analysis"), project_file(entry["control"], "examples")]
+                   project_file(entry["domainFile"], "analysis"),
+                   project_file(comparison_control(entry, comparison["from"], comparison["to"]), "examples")]
     result = {path.relative_to(ROOT).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
               for path in tool_files}
     prefix = "workspace/" if WORKSPACE is not None else ""

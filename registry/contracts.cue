@@ -4,6 +4,7 @@ package seamline
 // are limited to named project-relative schemas, domains and controls.
 #Version: {
 	definition: string & =~"^#[A-Z][A-Za-z0-9]*$"
+	control?: string & =~"^examples/[a-z][a-z0-9-]*[.]json$"
 }
 #Migration: {
 	from: string & =~"^v[1-9][0-9]*$"
@@ -48,7 +49,7 @@ registry: {
 		versions: {
 			v1: definition: "#V1"
 			v2: definition: "#V2"
-			v3: definition: "#V3"
+			v3: {definition: "#V3", control: "examples/collector-v3-control.json"}
 		}
 	}
 	webhook: {

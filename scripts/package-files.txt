@@ -16,6 +16,7 @@ examples/batch-webhook.json
 examples/both-valid.json
 examples/collector-chain-intents.json
 examples/collector-migration-intent.json
+examples/collector-v3-control.json
 examples/neither-valid.json
 examples/new-valid-old-invalid.json
 examples/old-valid-new-invalid.json
@@ -54,4 +55,5 @@ tests/test_policy.py
 tests/test_receipts.py
 tests/test_registry.py
 tests/test_routes.py
+tests/test_v3_control.py
 tests/test_workspace.py
