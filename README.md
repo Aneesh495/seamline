@@ -336,3 +336,18 @@ verify the entire sealed finite report. This verifies the native model,
 registry/control and evaluator fingerprints and exact witness outcomes,
 not unrestricted compatibility or a live rollout. The report is bounded to
 six versions and 4,096 declared witnesses.
+
+A trajectory can also enforce a cumulative policy with `--policy FILE`:
+
+```json
+{"maxEverLostInitial":0,"maxBreakingPerEdge":0,"minPersistent":1,
+ "maxReintroduced":0,"prohibitedFields":["batch.size"]}
+```
+
+Unlike endpoint-only comparison, the initial-loss budget includes any
+initially accepted witness rejected at an intermediate stage. Per-edge
+breaking limits, persistent acceptance and reintroduction budgets are
+independent. Prohibited fields report the exact breaking witness and edge.
+CUE reclassifies the raw stage decisions to evaluate policy, rather than
+trusting host-provided aggregate counts. An explicit policy denial returns
+3 and a sealed report; replay returns 3 as well if denial is reproduced.
