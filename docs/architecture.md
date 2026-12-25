@@ -187,3 +187,9 @@ first such edge for at most eight steps produces a repeated vertex and an
 actual cycle witness. Missing references return no waves. Host transport
 binds graph request, exact native model/runtime and report digest; replay
 reconstructs the native output rather than trusting a host aggregate.
+
+The rollout migration manifest is validated and projected into the same CUE
+graph model as rollout-plan. A second native model validates result alignment,
+enforces a prefix of planned waves and suppresses every output in a denied
+wave. Python resolves exact route fingerprints, dispatches the native plan
+and seals replay evidence. Neither mode mutates any deployment or source.

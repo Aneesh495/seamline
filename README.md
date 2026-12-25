@@ -381,3 +381,15 @@ graph reports missing dependency edges or a concrete cycle witness instead
 of claiming an executable rollout. No caller data is changed.
 Replay with `bin/seamline verify rollout-plan rollout.json`. Planning weights
 are user-provided policy, not inferred deployment safety.
+
+### Wave-gated migration proposals
+
+`seamline migrate-rollout examples/collector-rollout.json` derives a native
+dependency graph from explicit per-document routes and intents. CUE plans
+bounded waves and gates all results in each wave atomically. If a document
+fails validation, that wave has no authorized outputs and subsequent waves
+are not evaluated. Earlier allowed waves remain proposals, not writes.
+Missing or cyclic prerequisites block the entire rollout before any migration.
+The report retains chain-level evidence and distinguishes it from authorized
+wave outputs. `seamline verify rollout-migration REPORT` regenerates the plan,
+route results and wave decisions; exit 3 denotes a verified denial or block.
