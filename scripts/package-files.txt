@@ -25,6 +25,7 @@ examples/collector-migration-batch.json
 examples/collector-migration-intent.json
 examples/collector-rollout.json
 examples/collector-v3-control.json
+examples/enterprise-rollout.json
 examples/neither-valid.json
 examples/new-valid-old-invalid.json
 examples/old-valid-new-invalid.json
@@ -61,6 +62,7 @@ tests/test_chain_batch.py
 tests/test_cli.py
 tests/test_contracts.py
 tests/test_distribution.py
+tests/test_enterprise_rollout.py
 tests/test_explanations.py
 tests/test_migration_receipts.py
 tests/test_migration_typed_diff.py

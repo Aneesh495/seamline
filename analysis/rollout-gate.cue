@@ -102,6 +102,12 @@ if !_bound || !_alignment || !_noContinue { gate: _|_ }
 if plan.status!="ready" && len(waves)>0 { gate: _|_ }
 _denied: [for i,w in _decisions if w.decision=="denied" {i}]
 gate: {
+	decision: "blocked" | "denied" | "allowed" | "in-progress"
+	// The final candidate is deliberately distinct from earlier wave evidence.
+	if policy!=null {
+		if decision=="allowed" {finalOutputs:list.Concat([for w in _decisions {w.outputs}])}
+		if decision!="allowed" {finalOutputs:null}
+	}
 	waveResults:[for i,w in _decisions {{index:plan.waves[i].index,decision:w.decision,deniedDocuments:w.deniedDocuments,violations:w.violations,outputs:w.outputs
 		if policy!=null {
 			editCount:list.Sum([for d in waves[i] {len(d.edits)}])

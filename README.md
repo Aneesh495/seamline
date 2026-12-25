@@ -411,3 +411,22 @@ edit count, cumulative count and concrete budget/protected-field witnesses.
 A violation denies the entire wave and prevents later waves; earlier accepted
 proposals remain evidence, never live deployments. With no policy, the
 original manifest and gate result shape remain unchanged.
+
+
+### Representative multi-family rollout
+
+```sh
+bin/seamline migrate-rollout examples/enterprise-rollout.json > enterprise.json
+bin/seamline verify rollout-migration enterprise.json
+```
+
+The eight-document example models a collector and webhook at each of four
+ordered deployment stages. Twelve predecessor predicates link their output
+contracts; native CUE checks TLS and signing consistency and minimum retry
+counts, two explicit planning limits, and exactly 8 attempted edits per
+wave (32 overall). Its acceptance tests independently check every proposed
+output, then introduce a failed third-wave dependency and a tight cumulative
+edit limit. Both controls withhold the entire third wave and do not execute
+the fourth. The native policy gate emits a separate ordered `finalOutputs`
+candidate bundle only when every wave is allowed; otherwise it is null. The example models configuration decisions, not a connection to
+live infrastructure or a claim of arbitrary unbounded compatibility.
