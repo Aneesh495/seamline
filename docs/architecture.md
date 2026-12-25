@@ -151,3 +151,12 @@ never exposes a final output on a denied chain. The replay receipt binds
 all selected CUE and evaluator source files, rechecks registry/route
 after the run, and compares the full rebuilt report including intermediate
 witnesses. Legacy direct migration behavior remains independently tested.
+
+For multi-version analysis, Python captures one real CUE validation per
+witness/version and verifies Cartesian input coverage. The native
+`analysis/trajectory.cue` checks aligned unique witnesses and computes
+adjacent transitions and cumulative acceptance state, including losses
+that endpoints would conceal. The ordered versions need not form a
+migration route; that is a distinct native graph and intent operation.
+Receipts bind the actual shared control, declared corpus and native source,
+and replay the entire state trajectory.
