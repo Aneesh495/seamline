@@ -198,3 +198,16 @@ Optional output predicates are projected from the validated manifest, require
 a direct graph edge, and compare candidate outputs with accepted previous-wave
 outputs inside CUE. Missing fields and type incompatibility are explicit denial
 witnesses. The host does not select or evaluate predicate semantics.
+
+An optional rollout policy is part of the validated CUE manifest, not a
+host-side override. Native gates aggregate exact change records from each
+attempted chain step, compare per-wave and cumulative edit budgets and
+identify exact protected leaf witnesses. The independent host field diff
+checks the native transformer change lists before any record reaches the
+gate. A denied wave discards its final proposal list, including valid
+siblings, and the orchestrator stops. Earlier authorized proposals are
+not declarations of live state. For policy-bearing manifests, native CUE
+concatenates the complete final candidate bundle only on overall allowance;
+otherwise it emits null. The mixed-family eight-document corpus
+exercises all four stages, both contracts and twelve dependency predicates
+with independent exact expected output and denial controls.

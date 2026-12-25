@@ -1,0 +1,454 @@
+{
+  "format": "seamline-rollout-migration-v1",
+  "maxWaveDocuments": 2,
+  "maxWaveWeight": 3,
+  "policy": {
+    "maxEditsPerWave": 8,
+    "maxCumulativeEdits": 32,
+    "protectedFields": [
+      "kind",
+      "replicas",
+      "delivery"
+    ]
+  },
+  "documents": [
+    {
+      "name": "ingest",
+      "contract": "collector",
+      "from": "v1",
+      "to": "v3",
+      "source": {
+        "kind": "collector",
+        "exposure": "public",
+        "replicas": 2,
+        "batch": {
+          "size": 2048
+        },
+        "security": {
+          "tls": false,
+          "auth": "none"
+        },
+        "retry": {
+          "attempts": 3
+        }
+      },
+      "intents": [
+        {
+          "from": "v1",
+          "to": "v2",
+          "intent": {
+            "batchSize": 1024,
+            "tls": true,
+            "auth": "token"
+          }
+        },
+        {
+          "from": "v2",
+          "to": "v3",
+          "intent": {
+            "batchSize": 512,
+            "retryAttempts": 2
+          }
+        }
+      ],
+      "weight": 2,
+      "dependsOn": []
+    },
+    {
+      "name": "notify",
+      "contract": "webhook",
+      "from": "v1",
+      "to": "v2",
+      "source": {
+        "kind": "webhook",
+        "scheme": "http",
+        "delivery": "async",
+        "timeoutMs": 20000,
+        "retryAttempts": 2,
+        "signing": "none"
+      },
+      "intents": [
+        {
+          "from": "v1",
+          "to": "v2",
+          "intent": {
+            "timeoutMs": 10000,
+            "scheme": "https",
+            "signing": "hmac"
+          }
+        }
+      ],
+      "weight": 1,
+      "dependsOn": []
+    },
+    {
+      "name": "relay",
+      "contract": "collector",
+      "from": "v1",
+      "to": "v3",
+      "source": {
+        "kind": "collector",
+        "exposure": "public",
+        "replicas": 3,
+        "batch": {
+          "size": 2048
+        },
+        "security": {
+          "tls": false,
+          "auth": "none"
+        },
+        "retry": {
+          "attempts": 3
+        }
+      },
+      "intents": [
+        {
+          "from": "v1",
+          "to": "v2",
+          "intent": {
+            "batchSize": 1024,
+            "tls": true,
+            "auth": "token"
+          }
+        },
+        {
+          "from": "v2",
+          "to": "v3",
+          "intent": {
+            "batchSize": 512,
+            "retryAttempts": 2
+          }
+        }
+      ],
+      "weight": 2,
+      "dependsOn": [
+        "ingest",
+        "notify"
+      ],
+      "requires": [
+        {
+          "dependency": "ingest",
+          "consumerPath": [
+            "security",
+            "tls"
+          ],
+          "dependencyPath": [
+            "security",
+            "tls"
+          ],
+          "operator": "equal"
+        },
+        {
+          "dependency": "notify",
+          "consumerPath": [
+            "retry",
+            "attempts"
+          ],
+          "dependencyPath": [
+            "retryAttempts"
+          ],
+          "operator": "at-least"
+        }
+      ]
+    },
+    {
+      "name": "dispatch",
+      "contract": "webhook",
+      "from": "v1",
+      "to": "v2",
+      "source": {
+        "kind": "webhook",
+        "scheme": "http",
+        "delivery": "async",
+        "timeoutMs": 21000,
+        "retryAttempts": 2,
+        "signing": "none"
+      },
+      "intents": [
+        {
+          "from": "v1",
+          "to": "v2",
+          "intent": {
+            "timeoutMs": 10000,
+            "scheme": "https",
+            "signing": "hmac"
+          }
+        }
+      ],
+      "weight": 1,
+      "dependsOn": [
+        "ingest",
+        "notify"
+      ],
+      "requires": [
+        {
+          "dependency": "ingest",
+          "consumerPath": [
+            "retryAttempts"
+          ],
+          "dependencyPath": [
+            "retry",
+            "attempts"
+          ],
+          "operator": "at-least"
+        },
+        {
+          "dependency": "notify",
+          "consumerPath": [
+            "signing"
+          ],
+          "dependencyPath": [
+            "signing"
+          ],
+          "operator": "equal"
+        }
+      ]
+    },
+    {
+      "name": "archive",
+      "contract": "collector",
+      "from": "v1",
+      "to": "v3",
+      "source": {
+        "kind": "collector",
+        "exposure": "public",
+        "replicas": 4,
+        "batch": {
+          "size": 2048
+        },
+        "security": {
+          "tls": false,
+          "auth": "none"
+        },
+        "retry": {
+          "attempts": 3
+        }
+      },
+      "intents": [
+        {
+          "from": "v1",
+          "to": "v2",
+          "intent": {
+            "batchSize": 1024,
+            "tls": true,
+            "auth": "token"
+          }
+        },
+        {
+          "from": "v2",
+          "to": "v3",
+          "intent": {
+            "batchSize": 512,
+            "retryAttempts": 2
+          }
+        }
+      ],
+      "weight": 2,
+      "dependsOn": [
+        "relay",
+        "dispatch"
+      ],
+      "requires": [
+        {
+          "dependency": "relay",
+          "consumerPath": [
+            "security",
+            "tls"
+          ],
+          "dependencyPath": [
+            "security",
+            "tls"
+          ],
+          "operator": "equal"
+        },
+        {
+          "dependency": "dispatch",
+          "consumerPath": [
+            "retry",
+            "attempts"
+          ],
+          "dependencyPath": [
+            "retryAttempts"
+          ],
+          "operator": "at-least"
+        }
+      ]
+    },
+    {
+      "name": "audit",
+      "contract": "webhook",
+      "from": "v1",
+      "to": "v2",
+      "source": {
+        "kind": "webhook",
+        "scheme": "http",
+        "delivery": "async",
+        "timeoutMs": 22000,
+        "retryAttempts": 2,
+        "signing": "none"
+      },
+      "intents": [
+        {
+          "from": "v1",
+          "to": "v2",
+          "intent": {
+            "timeoutMs": 10000,
+            "scheme": "https",
+            "signing": "hmac"
+          }
+        }
+      ],
+      "weight": 1,
+      "dependsOn": [
+        "relay",
+        "dispatch"
+      ],
+      "requires": [
+        {
+          "dependency": "relay",
+          "consumerPath": [
+            "retryAttempts"
+          ],
+          "dependencyPath": [
+            "retry",
+            "attempts"
+          ],
+          "operator": "at-least"
+        },
+        {
+          "dependency": "dispatch",
+          "consumerPath": [
+            "signing"
+          ],
+          "dependencyPath": [
+            "signing"
+          ],
+          "operator": "equal"
+        }
+      ]
+    },
+    {
+      "name": "export",
+      "contract": "collector",
+      "from": "v1",
+      "to": "v3",
+      "source": {
+        "kind": "collector",
+        "exposure": "public",
+        "replicas": 5,
+        "batch": {
+          "size": 2048
+        },
+        "security": {
+          "tls": false,
+          "auth": "none"
+        },
+        "retry": {
+          "attempts": 3
+        }
+      },
+      "intents": [
+        {
+          "from": "v1",
+          "to": "v2",
+          "intent": {
+            "batchSize": 1024,
+            "tls": true,
+            "auth": "token"
+          }
+        },
+        {
+          "from": "v2",
+          "to": "v3",
+          "intent": {
+            "batchSize": 512,
+            "retryAttempts": 2
+          }
+        }
+      ],
+      "weight": 2,
+      "dependsOn": [
+        "archive",
+        "audit"
+      ],
+      "requires": [
+        {
+          "dependency": "archive",
+          "consumerPath": [
+            "security",
+            "tls"
+          ],
+          "dependencyPath": [
+            "security",
+            "tls"
+          ],
+          "operator": "equal"
+        },
+        {
+          "dependency": "audit",
+          "consumerPath": [
+            "retry",
+            "attempts"
+          ],
+          "dependencyPath": [
+            "retryAttempts"
+          ],
+          "operator": "at-least"
+        }
+      ]
+    },
+    {
+      "name": "finalize",
+      "contract": "webhook",
+      "from": "v1",
+      "to": "v2",
+      "source": {
+        "kind": "webhook",
+        "scheme": "http",
+        "delivery": "async",
+        "timeoutMs": 23000,
+        "retryAttempts": 2,
+        "signing": "none"
+      },
+      "intents": [
+        {
+          "from": "v1",
+          "to": "v2",
+          "intent": {
+            "timeoutMs": 10000,
+            "scheme": "https",
+            "signing": "hmac"
+          }
+        }
+      ],
+      "weight": 1,
+      "dependsOn": [
+        "archive",
+        "audit"
+      ],
+      "requires": [
+        {
+          "dependency": "archive",
+          "consumerPath": [
+            "retryAttempts"
+          ],
+          "dependencyPath": [
+            "retry",
+            "attempts"
+          ],
+          "operator": "at-least"
+        },
+        {
+          "dependency": "audit",
+          "consumerPath": [
+            "signing"
+          ],
+          "dependencyPath": [
+            "signing"
+          ],
+          "operator": "equal"
+        }
+      ]
+    }
+  ]
+}
