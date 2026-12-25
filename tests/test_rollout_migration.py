@@ -101,6 +101,41 @@ class RolloutMigrationTests(unittest.TestCase):
                 with self.assertRaises((RuntimeError,ValueError)):rm.seal_rollout(m)
                 called.assert_not_called()
 
+    def test_native_wave_and_cumulative_edit_policy(self):
+        m=data();m["documents"][2]["intents"]=INTENTS
+        m["policy"]={"maxEditsPerWave":10,"maxCumulativeEdits":20,"protectedFields":[]}
+        accepted=rm.seal_rollout(m)
+        self.assertEqual(accepted["gate"]["decision"],"allowed")
+        rows=accepted["gate"]["waveResults"]
+        self.assertEqual([r["editCount"] for r in rows],[5,10,5])
+        self.assertEqual([r["cumulativeEdits"] for r in rows],[5,15,20])
+        self.assertTrue(rm.verify_rollout(accepted)["verified"])
+        for changes,kind,unattempted in [
+            ({"maxEditsPerWave":9},"wave-edit-budget",["after"]),
+            ({"maxCumulativeEdits":14},"cumulative-edit-budget",["after"]),
+            ({"protectedFields":["retry.attempts"]},"protected-field",["side","fail","after"]),
+        ]:
+            with self.subTest(kind=kind):
+                m["policy"]={"maxEditsPerWave":10,"maxCumulativeEdits":20,"protectedFields":[]}|changes
+                with patch.object(rm,"seal_chain",wraps=rm.seal_chain) as called:
+                    denied=rm.seal_rollout(m)
+                    self.assertEqual(called.call_count,4-len(unattempted))
+                g=denied["gate"]
+                self.assertEqual(g["decision"],"denied")
+                self.assertEqual(g["unattempted"],unattempted)
+                self.assertIsNone(g["waveResults"][-1]["outputs"])
+                self.assertEqual(g["waveResults"][-1]["policyViolations"][0]["kind"],kind)
+                self.assertTrue(rm.verify_rollout(denied)["verified"])
+        tampered=copy.deepcopy(accepted)
+        tampered["gate"]["waveResults"][1]["cumulativeEdits"]=0
+        del tampered["receipt"]["reportSHA256"]
+        tampered["receipt"]["reportSHA256"]=sha256_json(tampered)
+        with self.assertRaises(ValueError):rm.verify_rollout(tampered)
+        m["policy"]={"maxEditsPerWave":-1,"maxCumulativeEdits":20,"protectedFields":[]}
+        with patch.object(rm,"seal_chain",wraps=rm.seal_chain) as called:
+            with self.assertRaises((RuntimeError,ValueError)):rm.seal_rollout(m)
+            called.assert_not_called()
+
     def test_cli_from_unrelated_cwd(self):
         with tempfile.TemporaryDirectory() as td:
             source=Path(td)/"manifest.json";report=Path(td)/"report.json"

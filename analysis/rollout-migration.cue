@@ -27,6 +27,7 @@ manifest: {
 	documents: [#MigrationDocument,...#MigrationDocument]
 	maxWaveDocuments: int
 	maxWaveWeight: int
+	policy?: #RolloutPolicy
 }
 // The exact graph used by the native planner is derived, not caller-supplied.
 request: {
@@ -47,3 +48,13 @@ requirements: [for d in manifest.documents if d.requires!=_|_
 		operator:r.operator
 		linked:true & list.Contains(d.dependsOn,r.dependency)
 	}}]
+
+// A change is counted once per attempted native transformation step.
+// Optional policy preserves the original manifest shape when absent.
+#RolloutPolicy: {
+	maxEditsPerWave: int & >=0 & <=1000
+	maxCumulativeEdits: int & >=0 & <=1000
+	protectedFields: [...string & =~"^[a-zA-Z_][a-zA-Z0-9_]*([.][a-zA-Z_][a-zA-Z0-9_]*)*$"]
+	_unique: true & list.UniqueItems(protectedFields)
+	_bound: true & (len(protectedFields)<=32)
+}

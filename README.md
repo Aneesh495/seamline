@@ -400,3 +400,14 @@ path with its predecessor using `equal` or numeric `at-least`. Missing fields,
 non-numeric orderings and unequal values deny the whole wave even if every
 individual route accepts. These are explicit migration-output constraints,
 not claims about live service behavior.
+
+
+A rollout manifest may also declare a native `policy` with integer
+`maxEditsPerWave` and `maxCumulativeEdits` (0–1000) and up to 32 unique
+`protectedFields` (exact dotted leaf paths). Every native step change counts
+once, including repeated edits to the same field across version steps. The
+policy reports attempted changes, not deployed changes. Each wave records its
+edit count, cumulative count and concrete budget/protected-field witnesses.
+A violation denies the entire wave and prevents later waves; earlier accepted
+proposals remain evidence, never live deployments. With no policy, the
+original manifest and gate result shape remain unchanged.

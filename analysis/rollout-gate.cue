@@ -7,6 +7,7 @@ import "list"
 	targetAccepted:bool
 	output:null | {...}
 	failedStep:null | (int & >=1 & <=5)
+	edits: [...string]
 	if targetAccepted { output:{...}, failedStep:null }
 	if !targetAccepted { output:null, failedStep:int & >=1 & <=5 }
 }
@@ -17,6 +18,7 @@ plan: {
 	...
 }
 waves: [...[...#Outcome]]
+policy: null | {maxEditsPerWave:int & >=0,maxCumulativeEdits:int & >=0,protectedFields:[...string]}
 requirements: [...{
 	consumer:#Name
 	dependency:#Name
@@ -71,19 +73,26 @@ if plan.status!="ready" {waves:[]}
 #WaveDecision: {
 	outcomes: [...#Outcome]
 	violations: [...{consumer:#Name,dependency:#Name,operator:string,reason:string}]
+	policyViolations: [...{kind:string,...}]
 	deniedDocuments: [for r in outcomes if !r.targetAccepted {r.name}]
-	if len(deniedDocuments)>0 || len(violations)>0 {decision:"denied", outputs:null}
-	if len(deniedDocuments)==0 && len(violations)==0 {
+	if len(deniedDocuments)>0 || len(violations)>0 || len(policyViolations)>0 {decision:"denied", outputs:null}
+	if len(deniedDocuments)==0 && len(violations)==0 && len(policyViolations)==0 {
 		decision:"allowed"
 		outputs:[for r in outcomes {{name:r.name,output:r.output}}]
 	}
 }
 _decisions: [for i,w in waves {
+	let edits=list.Sum([for d in w {len(d.edits)}])
+	let cumulative=list.Sum([for j,earlier in waves if j<=i for d in earlier {len(d.edits)}])
 	#WaveDecision & {outcomes:w, violations:[
 		for req in requirements for c in w if c.name==req.consumer && c.targetAccepted
 		for j,earlier in waves if j<i for p in earlier if p.name==req.dependency && p.targetAccepted
 		let verdict=(#Predicate & {consumer:c.output,predecessor:p.output,r:req})
 		if !verdict.passed {{consumer:req.consumer,dependency:req.dependency,operator:req.operator,reason:verdict.reason}}
+	], policyViolations:[
+		if policy!=null if edits>policy.maxEditsPerWave {{kind:"wave-edit-budget", observed:edits, limit:policy.maxEditsPerWave}},
+		if policy!=null if cumulative>policy.maxCumulativeEdits {{kind:"cumulative-edit-budget", observed:cumulative, limit:policy.maxCumulativeEdits}},
+		if policy!=null for d in w for step,changedField in d.edits if list.Contains(policy.protectedFields,changedField) {{kind:"protected-field", document:d.name, field:changedField, editIndex:step+1}},
 	]}
 }]
 _alignment: (len([for i,w in waves
@@ -93,7 +102,13 @@ if !_bound || !_alignment || !_noContinue { gate: _|_ }
 if plan.status!="ready" && len(waves)>0 { gate: _|_ }
 _denied: [for i,w in _decisions if w.decision=="denied" {i}]
 gate: {
-	waveResults:[for i,w in _decisions {{index:plan.waves[i].index,decision:w.decision,deniedDocuments:w.deniedDocuments,violations:w.violations,outputs:w.outputs}}]
+	waveResults:[for i,w in _decisions {{index:plan.waves[i].index,decision:w.decision,deniedDocuments:w.deniedDocuments,violations:w.violations,outputs:w.outputs
+		if policy!=null {
+			editCount:list.Sum([for d in waves[i] {len(d.edits)}])
+			cumulativeEdits:list.Sum([for j,earlier in waves if j<=i for d in earlier {len(d.edits)}])
+			policyViolations:w.policyViolations
+		}
+	}}]
 	if plan.status!="ready" {
 		decision:"blocked"
 		unattempted:list.Concat([[for w in plan.waves for n in w.documents {n}],plan.unresolved])
