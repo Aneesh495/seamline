@@ -2,6 +2,7 @@ LICENSE
 Makefile
 README.md
 VERSION
+analysis/chain-intents.cue
 analysis/classification.cue
 analysis/collector-domain.cue
 analysis/policy.cue
@@ -13,6 +14,7 @@ contracts/webhook.cue
 docs/architecture.md
 examples/batch-webhook.json
 examples/both-valid.json
+examples/collector-chain-intents.json
 examples/collector-migration-intent.json
 examples/neither-valid.json
 examples/new-valid-old-invalid.json
@@ -33,12 +35,14 @@ registry/contracts.cue
 scripts/analyze.py
 scripts/batch.py
 scripts/bootstrap-cue.sh
+scripts/chain.py
 scripts/migrate.py
 scripts/package-files.txt
 scripts/package.py
 scripts/routes.py
 tests/test_analysis.py
 tests/test_batch.py
+tests/test_chain.py
 tests/test_cli.py
 tests/test_contracts.py
 tests/test_distribution.py

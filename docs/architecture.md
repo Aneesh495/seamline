@@ -137,3 +137,17 @@ default-registry replay cannot accidentally certify it. This is a snapshot
 and reproducibility boundary for trusted models, not a complete resource
 sandbox for untrusted arbitrary CUE. Explicit user-defined migrations are
 not yet in scope.
+
+The version-route transducer enumerates simple paths natively in CUE,
+bounded to six vertices and 36 directed edges. It emits a concrete closing
+cycle and all matching simple routes; only an acyclic unique candidate
+is selected. The Python transport does not perform graph search or choose
+an arbitrary shortest path. A separate native route-intent contract binds
+the ordered edge endpoint list and exact number of intent records. The
+chain orchestrator then invokes the existing CUE transformation engine at
+each stage, independently checking typed field changes and explicit
+consent. It stops before the next edge when the previous target fails and
+never exposes a final output on a denied chain. The replay receipt binds
+all selected CUE and evaluator source files, rechecks registry/route
+after the run, and compares the full rebuilt report including intermediate
+witnesses. Legacy direct migration behavior remains independently tested.

@@ -48,10 +48,14 @@ def migrate(contract, source, intent):
     entries = registry()
     if contract not in entries or "migration" not in entries[contract]:
         raise ValueError(f"no registered migration for {contract}")
+    entry = entries[contract]
+    return migrate_step(contract, entry, entry["migration"], source, intent)
+
+
+def migrate_step(contract, entry, spec, source, intent):
+    """Execute one selected native edge, with independent explicit-intent checks."""
     if not isinstance(source, dict) or not isinstance(intent, dict):
         raise ValueError("source and intent must be JSON objects")
-    entry = entries[contract]
-    spec = entry["migration"]
     schema = project_file(entry["schemaFile"], "contracts")
     transformer = project_file(spec["file"], "migrations")
     old, new = (entry["versions"][spec[direction]]["definition"] for direction in ("from", "to"))
