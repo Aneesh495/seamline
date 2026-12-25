@@ -1,0 +1,32 @@
+{
+  "format": "seamline-rollout-graph-v1",
+  "documents": [
+    {
+      "name": "collector",
+      "dependsOn": [],
+      "weight": 2
+    },
+    {
+      "name": "archive",
+      "dependsOn": [],
+      "weight": 2
+    },
+    {
+      "name": "router",
+      "dependsOn": [
+        "collector"
+      ],
+      "weight": 1
+    },
+    {
+      "name": "consumer",
+      "dependsOn": [
+        "archive",
+        "router"
+      ],
+      "weight": 1
+    }
+  ],
+  "maxWaveDocuments": 2,
+  "maxWaveWeight": 3
+}

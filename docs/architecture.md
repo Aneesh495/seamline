@@ -177,3 +177,13 @@ diagnostic proposals and denial steps but do not constitute final batch
 outputs. The host snapshots each chain's actual source fingerprints
 before, during and after evaluation and binds/replays the full manifest
 and its entire result. It does not update deployments or caller files.
+
+The native rollout graph (`analysis/rollout-graph.cue`) derives eight
+bounded waves by repeatedly selecting ready dependencies in manifest order
+under both cardinality and explicit weight budgets. Each native layer's
+completed set becomes the next layer's input. In a residual graph without
+missing references, every node has a residual dependency: following the
+first such edge for at most eight steps produces a repeated vertex and an
+actual cycle witness. Missing references return no waves. Host transport
+binds graph request, exact native model/runtime and report digest; replay
+reconstructs the native output rather than trusting a host aggregate.
