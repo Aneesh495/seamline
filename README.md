@@ -393,3 +393,10 @@ Missing or cyclic prerequisites block the entire rollout before any migration.
 The report retains chain-level evidence and distinguishes it from authorized
 wave outputs. `seamline verify rollout-migration REPORT` regenerates the plan,
 route results and wave decisions; exit 3 denotes a verified denial or block.
+
+A document may additionally declare up to 16 `requires` predicates on direct
+predecessors. Each predicate compares a one- or two-component output field
+path with its predecessor using `equal` or numeric `at-least`. Missing fields,
+non-numeric orderings and unequal values deny the whole wave even if every
+individual route accepts. These are explicit migration-output constraints,
+not claims about live service behavior.

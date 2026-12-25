@@ -69,6 +69,38 @@ class RolloutMigrationTests(unittest.TestCase):
         wrong.append([{"name":"after","report":wrong[0][0]["report"]}])
         with self.assertRaises((ValueError,RuntimeError)):rm.native_gate(r["plan"],wrong)
 
+    def test_native_cross_document_guards(self):
+        m=data();m["documents"][2]["intents"]=INTENTS
+        check={"dependency":"start","consumerPath":["batch","size"],
+               "dependencyPath":["batch","size"],"operator":"equal"}
+        m["documents"][1]["requires"]=[check]
+        allowed=rm.seal_rollout(m)
+        self.assertEqual(allowed["gate"]["decision"],"allowed")
+        m["documents"][1]["requires"]=[check|{"consumerPath":["replicas"],"operator":"at-least"}]
+        with patch.object(rm,"seal_chain",wraps=rm.seal_chain) as called:
+            denied=rm.seal_rollout(m)
+            self.assertEqual(called.call_count,3)
+        wave=denied["gate"]["waveResults"][1]
+        self.assertEqual(wave["decision"],"denied")
+        self.assertIsNone(wave["outputs"])
+        self.assertEqual(wave["deniedDocuments"],[])
+        self.assertEqual(wave["violations"][0]["reason"],"below-minimum")
+        self.assertEqual(denied["gate"]["unattempted"],["after"])
+        self.assertTrue(rm.verify_rollout(denied)["verified"])
+        denied["gate"]["waveResults"][1]["violations"][0]["reason"]="unequal"
+        del denied["receipt"]["reportSHA256"]
+        denied["receipt"]["reportSHA256"]=sha256_json(denied)
+        with self.assertRaises(ValueError):rm.verify_rollout(denied)
+        for path,operator,reason in [(["missing"],"equal","missing-field"),(["kind"],"at-least","non-numeric"),(["replicas"],"equal","unequal"),(["replicas","not-a-field"],"equal","missing-field")]:
+            m["documents"][1]["requires"]=[check|{"consumerPath":path,"operator":operator}]
+            r=rm.seal_rollout(m)
+            self.assertEqual(r["gate"]["waveResults"][1]["violations"][0]["reason"],reason)
+        for requirements in ([check|{"dependency":"after"}],[check]*17):
+            m["documents"][1]["requires"]=requirements
+            with patch.object(rm,"seal_chain",wraps=rm.seal_chain) as called:
+                with self.assertRaises((RuntimeError,ValueError)):rm.seal_rollout(m)
+                called.assert_not_called()
+
     def test_cli_from_unrelated_cwd(self):
         with tempfile.TemporaryDirectory() as td:
             source=Path(td)/"manifest.json";report=Path(td)/"report.json"

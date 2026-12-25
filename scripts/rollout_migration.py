@@ -27,14 +27,14 @@ def native_plan(manifest):
         validated=checked_json("export",*files,"-e","manifest")
         if canonical(validated)!=canonical(manifest):
             raise RuntimeError("Native rollout changed explicit manifest")
-        return checked_json("export",*files,"-e","result")
+        return checked_json("export",*files,"-e","result"), checked_json("export",*files,"-e","requirements")
 
 
-def native_gate(graph,waves):
+def native_gate(graph,waves,requirements=None):
     results=[[{"name":d["name"],**{k:d["report"][k] for k in ("targetAccepted","output","failedStep")}} for d in w] for w in waves]
     with TemporaryDirectory(prefix="seamline-rollout-gate-") as directory:
         p=Path(directory)/"results.json"
-        p.write_text(canonical({"plan":graph,"waves":results})+"\n")
+        p.write_text(canonical({"plan":graph,"waves":results,"requirements":requirements or []})+"\n")
         return checked_json("export",str(GATE),str(p),"-e","gate")
 
 
@@ -55,9 +55,9 @@ def own_context():
 
 def seal_rollout(manifest):
     before=own_context()
-    graph=native_plan(manifest)
+    graph,requirements=native_plan(manifest)
     waves=[]
-    gate=native_gate(graph,waves)
+    gate=native_gate(graph,waves,requirements)
     if gate["decision"]=="in-progress":
         documents={d["name"]:d for d in manifest["documents"]}
         contexts=fingerprints(manifest["documents"])
@@ -71,7 +71,7 @@ def seal_rollout(manifest):
                 # Full chain receipts remain evidence; only gate.outputs are deployable proposals.
                 results.append({"name":name,"report":report})
             waves.append(results)
-            gate=native_gate(graph,waves)
+            gate=native_gate(graph,waves,requirements)
             if gate["decision"]!="in-progress":break
         if fingerprints(manifest["documents"])!=contexts:
             raise RuntimeError("Migration route source changed during rollout")

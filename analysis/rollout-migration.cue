@@ -1,7 +1,15 @@
 package seamline
+import "list"
 
 #Name: string & =~"^[a-z][a-z0-9-]{0,63}$"
 #Version: string & =~"^v[1-9][0-9]?$"
+#Path: [string] | [string,string]
+#Requirement: {
+	dependency:#Name
+	consumerPath:#Path
+	dependencyPath:#Path
+	operator:"equal" | "at-least"
+}
 #MigrationDocument: {
 	name: #Name
 	dependsOn: [...#Name]
@@ -11,6 +19,7 @@ package seamline
 	to: #Version
 	source: {...}
 	intents: [...{from:#Version,to:#Version,intent:{...}}]
+	requires?: [...#Requirement] & (list.MaxItems(16))
 	_bound: true & (len(intents)<=5)
 }
 manifest: {
@@ -26,3 +35,15 @@ request: {
 	maxWaveDocuments: manifest.maxWaveDocuments
 	maxWaveWeight: manifest.maxWaveWeight
 }
+
+// Each predicate must refer to a direct, declared predecessor. Presence is
+// optional so previous version-one manifests replay without synthesized fields.
+requirements: [for d in manifest.documents if d.requires!=_|_
+	for r in d.requires {{
+		consumer:d.name
+		dependency:r.dependency
+		consumerPath:r.consumerPath
+		dependencyPath:r.dependencyPath
+		operator:r.operator
+		linked:true & list.Contains(d.dependsOn,r.dependency)
+	}}]
