@@ -1,0 +1,82 @@
+"""Native rollout guarantees with independently observed execution boundaries."""
+import copy
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+ROOT=Path(__file__).resolve().parents[1]
+sys.path.insert(0,str(ROOT/"scripts"))
+from analyze import sha256_json
+from test_chain import SOURCE,INTENTS
+import rollout_migration as rm
+
+
+def data():
+    a={"contract":"collector","from":"v1","to":"v3","source":SOURCE,"intents":INTENTS,"weight":1}
+    return {"format":"seamline-rollout-migration-v1","maxWaveDocuments":2,"maxWaveWeight":2,
+            "documents":[a|{"name":"start","dependsOn":[]},
+                         a|{"name":"side","dependsOn":["start"]},
+                         a|{"name":"fail","dependsOn":["start"],"intents":[INTENTS[0]|{"intent":{}},INTENTS[1]]},
+                         a|{"name":"after","dependsOn":["fail"]}]}
+
+
+class RolloutMigrationTests(unittest.TestCase):
+    def test_denied_wave_is_atomic_and_stops_next(self):
+        with patch.object(rm,"seal_chain",wraps=rm.seal_chain) as called:
+            report=rm.seal_rollout(data())
+            self.assertEqual(called.call_count,3)
+        g=report["gate"]
+        self.assertEqual(g["decision"],"denied")
+        self.assertEqual(g["unattempted"],["after"])
+        self.assertEqual(g["waveResults"][0]["outputs"][0]["name"],"start")
+        self.assertIsNone(g["waveResults"][1]["outputs"])
+        self.assertEqual(g["waveResults"][1]["deniedDocuments"],["fail"])
+        self.assertTrue(report["waves"][1][0]["report"]["targetAccepted"])
+        self.assertTrue(rm.verify_rollout(report)["verified"])
+        report["gate"]["waveResults"][1]["outputs"]=[]
+        del report["receipt"]["reportSHA256"]
+        report["receipt"]["reportSHA256"]=sha256_json(report)
+        with self.assertRaises(ValueError):rm.verify_rollout(report)
+
+    def test_all_allowed_and_blocked_without_transformations(self):
+        m=data();m["documents"][2]["intents"]=INTENTS
+        r=rm.seal_rollout(m)
+        self.assertEqual(r["gate"]["decision"],"allowed")
+        self.assertEqual([w["decision"] for w in r["gate"]["waveResults"]],["allowed"]*3)
+        self.assertEqual(r["gate"]["unattempted"],[])
+        for dep in (["missing"],["after"]):
+            m=data();m["documents"][0]["dependsOn"]=dep
+            with patch.object(rm,"seal_chain",wraps=rm.seal_chain) as called:
+                r=rm.seal_rollout(m)
+                called.assert_not_called()
+            self.assertEqual(r["gate"]["decision"],"blocked")
+            self.assertEqual(set(r["gate"]["unattempted"]),{"start","side","fail","after"})
+        bad=data();bad["documents"][-1]["intents"]=[]
+        with patch.object(rm,"seal_chain",wraps=rm.seal_chain) as called:
+            with self.assertRaises((ValueError,RuntimeError)):rm.seal_rollout(bad)
+            called.assert_not_called()
+
+    def test_native_gate_rejects_misalignment_and_continuation(self):
+        r=rm.seal_rollout(data())
+        wrong=copy.deepcopy(r["waves"])
+        wrong[0][0]["name"]="after"
+        with self.assertRaises((ValueError,RuntimeError)):rm.native_gate(r["plan"],wrong)
+        wrong=copy.deepcopy(r["waves"])
+        wrong.append([{"name":"after","report":wrong[0][0]["report"]}])
+        with self.assertRaises((ValueError,RuntimeError)):rm.native_gate(r["plan"],wrong)
+
+    def test_cli_from_unrelated_cwd(self):
+        with tempfile.TemporaryDirectory() as td:
+            source=Path(td)/"manifest.json";report=Path(td)/"report.json"
+            source.write_text(json.dumps(data()))
+            cli=ROOT/"bin/seamline"
+            r=subprocess.run([str(cli),"migrate-rollout",str(source)],cwd=td,capture_output=True,text=True,timeout=30)
+            self.assertEqual(r.returncode,3,r.stderr)
+            report.write_text(r.stdout)
+            result=subprocess.run([str(cli),"verify","rollout-migration",str(report)],cwd=td,capture_output=True,text=True,timeout=30)
+            self.assertEqual(result.returncode,3,result.stderr)
+            self.assertTrue(json.loads(result.stdout)["verified"])
