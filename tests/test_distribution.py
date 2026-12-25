@@ -32,7 +32,7 @@ class DistributionTests(unittest.TestCase):
             home = Path(directory)
             missing = str(home / "absent")
             for args in (("--help",), ("--version",), ("compare", "--help"), ("migrate", "--help"),
-                         ("verify", "--help"), ("compare-batch", "--help")):
+                         ("verify", "--help"), ("compare-batch", "--help"), ("route", "--help")):
                 result = self.command(cli, *args, cwd=home, cue=missing)
                 self.assertEqual(result.returncode, 0, result.stderr)
             for args in (("compare", "--list-contracts"), ("unknown",), ("verify", "unknown", "x")):
@@ -47,6 +47,12 @@ class DistributionTests(unittest.TestCase):
             result = self.command(cli, "compare", "--list-contracts", cwd=home, cue=str(wrong))
             self.assertEqual(result.returncode, 2)
             self.assertIn("v0.18.1", result.stderr)
+
+    def test_source_manifest_has_every_standard_test(self):
+        listed=set((ROOT/"scripts/package-files.txt").read_text().splitlines())
+        actual={p.relative_to(ROOT).as_posix() for p in (ROOT/"tests").glob("test_*.py")}
+        self.assertEqual(actual,{p for p in listed if p.startswith("tests/test_") and p.endswith(".py")})
+        self.assertIn("tests/test_migration_typed_diff.py",listed)
 
     def test_reproducible_archive_contains_exact_runtime_sources(self):
         with tempfile.TemporaryDirectory() as directory:

@@ -36,3 +36,10 @@ package seamline
 		}
 	}
 }
+
+// Version three reduces the batch and retry budgets while preserving the
+// public transport policy; its migrations must not infer operator intent.
+#V3: #V2 & {
+	batch: size: <=512
+	retry: attempts: <=5
+}

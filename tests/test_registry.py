@@ -24,8 +24,8 @@ class RegistryTests(unittest.TestCase):
     def test_registry_lists_versioned_contract_families(self):
         registered = registry()
         self.assertEqual(set(registered), {"collector", "webhook"})
-        for entry in registered.values():
-            self.assertEqual(set(entry["versions"]), {"v1", "v2"})
+        self.assertEqual(set(registered["collector"]["versions"]), {"v1", "v2", "v3"})
+        self.assertEqual(set(registered["webhook"]["versions"]), {"v1", "v2"})
 
     def test_webhook_forward_and_reverse_match_independent_oracle(self):
         forward = analyze(4, "webhook", "v1", "v2")
