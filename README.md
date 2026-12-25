@@ -289,3 +289,24 @@ ambiguity, and cyclic graphs are explicit denied decisions (exit 3).
 An identity route is valid in an acyclic graph. The original direct
 `migrate` command remains pinned to its original v1→v2 behavior; the
 explicit collector v2→v3 contract tightens batch and retry budgets.
+
+### Apply a complete registered route
+
+`bin/seamline migrate-route --contract collector --from v1 --to v3 --input examples/old-valid-new-invalid.json --intents examples/collector-chain-intents.json`
+applies the unique native route from the source document. Give one exact
+ordered intent object per registered edge, including its endpoints. An
+identity route needs an empty intent list and a valid source version.
+The native route and intent-alignment models reject ambiguous/cyclic
+graphs and missing, extra, or reordered intent declarations. Each step
+validates its source, performs the CUE-defined transformation, independently
+checks explicit field consent, and validates the target before advancing.
+On target rejection the sealed report identifies the failed step, retains
+the rejected candidate in its step evidence, and exposes **no final
+output** (exit 3). No live configuration is applied.
+
+Save the report and run `bin/seamline verify chain REPORT.json` to replay
+the exact route, all intermediate inputs/output, intent and target verdicts.
+An optional expected digest binds an independently saved report identity.
+The receipt includes the hashes of the registry, both native route and
+intent models, every selected transformer, schema and evaluators. A
+digest is not a signature or a proof over undeclared configurations.

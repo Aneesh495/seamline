@@ -78,6 +78,25 @@ class DistributionTests(unittest.TestCase):
                 self.assertEqual(tar.getmember(prefix + "bin/seamline").mode, 0o755)
                 self.assertIn(prefix + "LICENSE", names)
 
+    def test_installed_chain_and_route_replay(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory);archive=root/"chain.tar.gz"
+            self.package(archive)
+            with tarfile.open(archive) as tar:
+                tar.extractall(root,filter="data")
+            cli=root/f"seamline-{VERSION}"/"bin/seamline"
+            report=self.command(cli,"migrate-route","--contract","collector","--from","v1","--to","v3",
+                                "--input",str(ROOT/"examples/old-valid-new-invalid.json"),
+                                "--intents",str(ROOT/"examples/collector-chain-intents.json"),cwd=root)
+            self.assertEqual(report.returncode,0,report.stderr)
+            result=json.loads(report.stdout)
+            self.assertTrue(result["targetAccepted"])
+            path=root/"chain.json";path.write_text(report.stdout)
+            verified=self.command(cli,"verify","chain",str(path),"--expected-sha256",
+                                  result["receipt"]["reportSHA256"],cwd=root)
+            self.assertEqual(verified.returncode,0,verified.stderr)
+            self.assertTrue(json.loads(verified.stdout)["verified"])
+
     def test_packager_does_not_replace_existing_artifacts(self):
         with tempfile.TemporaryDirectory() as directory:
             home = Path(directory)

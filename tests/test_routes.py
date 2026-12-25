@@ -73,6 +73,20 @@ class RouteTests(unittest.TestCase):
                     graph(["v1","v2"],[],"v3","v2")):
             with self.assertRaises((RuntimeError,ValueError)):evaluate_graph(bad)
 
+    def test_maximum_dense_graph_and_over_limit(self):
+        from routes import evaluate_graph
+        vertices=[f"v{i}" for i in range(1,7)]
+        edges=[(a,b) for a in vertices for b in vertices if a!=b]
+        request=graph(vertices,edges,"v1","v6")
+        result=evaluate_graph(request)
+        paths,cycles=oracle(request)
+        self.assertEqual(result["status"],"cyclic")
+        self.assertEqual(len(result["candidates"]),65)
+        self.assertEqual({tuple(x) for x in result["candidates"]},{tuple(x) for x in paths})
+        self.assertIn(result["cycleWitness"],cycles)
+        with self.assertRaises((RuntimeError,ValueError)):
+            evaluate_graph(graph(vertices+["v7"],[],"v1","v7"))
+
     def test_registered_collector_and_cli(self):
         from routes import registered_route
         out=registered_route("collector","v1","v3")
