@@ -160,3 +160,10 @@ that endpoints would conceal. The ordered versions need not form a
 migration route; that is a distinct native graph and intent operation.
 Receipts bind the actual shared control, declared corpus and native source,
 and replay the entire state trajectory.
+
+Trajectory policy composes the native trajectory model with a separate
+CUE budget declaration. It reconstructs aggregate and per-edge decisions
+from the raw native validation outcomes, detects prohibited rejection
+fields at the exact loss edge, and preserves a deterministic denial
+receipt. A temporary loss is charged even if the final version accepts
+the same witness. The Python code only transports inputs and binds replay.

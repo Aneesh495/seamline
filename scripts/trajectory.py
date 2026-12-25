@@ -15,6 +15,7 @@ from analyze import (ROOT, REGISTRY, canonical, checked_json, cue_version, proje
 from batch import load_bounded, MAX_REPORT
 
 MODEL=ROOT/"analysis/trajectory.cue"
+POLICY_MODEL=ROOT/"analysis/trajectory-policy.cue"
 
 
 def classify_trajectory(contract,versions,rows):
@@ -22,6 +23,18 @@ def classify_trajectory(contract,versions,rows):
         file=Path(directory)/"request.json"
         file.write_text(canonical({"request":{"contract":contract,"versions":versions,"rows":rows}})+"\n")
         return checked_json("export",str(MODEL),str(file),"-e","result")
+
+
+
+def evaluate_trajectory_policy(report,policy):
+    # Only raw stage decisions enter the native policy model. Aggregates
+    # received from a host cannot override the trajectory classification.
+    rows=[{k:r[k] for k in ("id","witness","stages")} for r in report["rows"]]
+    with TemporaryDirectory(prefix="seamline-trajectory-policy-") as directory:
+        file=Path(directory)/"request.json"
+        file.write_text(canonical({"request":{"contract":report["contract"],"versions":report["versions"],"rows":rows},
+                                   "policyRequest":{"policy":policy,"axes":sorted(report["coverage"]["axes"])}})+"\n")
+        return checked_json("export",str(MODEL),str(POLICY_MODEL),str(file),"-e","policyResult")
 
 
 def resolve(contract,versions):
@@ -43,22 +56,29 @@ def resolve(contract,versions):
             [entry["versions"][v]["definition"] for v in versions])
 
 
-def context(resolved):
+def context(resolved,policy=None):
     schema,domain,control,_=resolved
     base=core.WORKSPACE if core.WORKSPACE is not None else ROOT
-    tool_files=(MODEL,ROOT/"scripts/trajectory.py",ROOT/"scripts/analyze.py",ROOT/"scripts/batch.py")
+    tool_files=[MODEL,ROOT/"scripts/trajectory.py",ROOT/"scripts/analyze.py",ROOT/"scripts/batch.py"]
+    if policy is not None:
+        tool_files.append(POLICY_MODEL)
     models=(base/REGISTRY,schema,domain,control)
     sources={p.relative_to(ROOT).as_posix():hashlib.sha256(p.read_bytes()).hexdigest() for p in tool_files}
     prefix="workspace/" if core.WORKSPACE is not None else ""
     sources.update({prefix+p.relative_to(base).as_posix():hashlib.sha256(p.read_bytes()).hexdigest() for p in models})
-    return {"format":"seamline-trajectory-receipt-v1","cueVersion":cue_version(),"sourceFiles":sources}
+    result={"format":"seamline-trajectory-receipt-v1","cueVersion":cue_version(),"sourceFiles":sources}
+    if policy is not None:
+        result["policyInput"]=policy
+    return result
 
 
-def seal_trajectory(contract,versions,jobs=4):
+def seal_trajectory(contract,versions,jobs=4,policy=None):
     if type(jobs) is not int or not 1<=jobs<=8:
         raise ValueError("Invalid worker count")
+    if policy is not None and not isinstance(policy,dict):
+        raise ValueError("Trajectory policy must be a JSON object")
     resolved=resolve(contract,versions)
-    bound=context(resolved)
+    bound=context(resolved,policy)
     schema,domain,control,definitions=resolved
     compiled=run("eval",str(schema))
     if compiled.returncode:
@@ -87,9 +107,11 @@ def seal_trajectory(contract,versions,jobs=4):
         with ThreadPoolExecutor(max_workers=jobs) as pool:
             rows=list(pool.map(evaluate,enumerate(witnesses)))
     report=classify_trajectory(contract,versions,rows)
-    if context(resolve(contract,versions))!=bound:
-        raise RuntimeError("Trajectory source or runtime changed during evaluation")
     report.update(format="seamline-trajectory-v1",coverage=covered,referenceWitness=reference,receipt=bound)
+    if policy is not None:
+        report["policy"]=evaluate_trajectory_policy(report,policy)
+    if context(resolve(contract,versions),policy)!=bound:
+        raise RuntimeError("Trajectory source or runtime changed during evaluation")
     bound["reportSHA256"]=sha256_json(report)
     if len(canonical(report).encode())>MAX_REPORT:
         raise ValueError("Trajectory report exceeds verification limit")
@@ -100,7 +122,8 @@ def verify_trajectory(report,jobs=4,expected=None):
     if not isinstance(report,dict) or report.get("format")!="seamline-trajectory-v1":
         raise ValueError("Unknown trajectory report")
     receipt=report.get("receipt")
-    if not isinstance(receipt,dict) or set(receipt)!={"format","cueVersion","sourceFiles","reportSHA256"}:
+    if not isinstance(receipt,dict) or set(receipt) not in ({"format","cueVersion","sourceFiles","reportSHA256"},
+            {"format","cueVersion","sourceFiles","reportSHA256","policyInput"}):
         raise ValueError("Unknown or incomplete trajectory receipt")
     digest=receipt["reportSHA256"]
     if not isinstance(digest,str) or not re.fullmatch("[0-9a-f]{64}",digest):
@@ -108,10 +131,14 @@ def verify_trajectory(report,jobs=4,expected=None):
     unsigned=report|{"receipt":{k:v for k,v in receipt.items() if k!="reportSHA256"}}
     if sha256_json(unsigned)!=digest or (expected is not None and digest!=expected):
         raise ValueError("Trajectory digest mismatch")
-    rebuilt=seal_trajectory(report.get("contract"),report.get("versions"),jobs)
+    policy=receipt.get("policyInput")
+    if "policyInput" in receipt and not isinstance(policy,dict):
+        raise ValueError("Invalid recorded trajectory policy")
+    rebuilt=seal_trajectory(report.get("contract"),report.get("versions"),jobs,policy)
     if canonical(rebuilt)!=canonical(report):
         raise ValueError("Trajectory report differs from native replay")
-    return {"verified":True,"reportSHA256":digest,"counts":rebuilt["counts"]}
+    return {"verified":True,"reportSHA256":digest,"counts":rebuilt["counts"],
+            "policyPassed":rebuilt["policy"]["passed"] if policy is not None else None}
 
 
 def main():
@@ -120,13 +147,14 @@ def main():
     parser.add_argument("--versions",nargs="+")
     parser.add_argument("--jobs",type=int,choices=range(1,9),default=4)
     parser.add_argument("--workspace",type=Path)
+    parser.add_argument("--policy",type=Path)
     parser.add_argument("--verify-report",type=Path)
     parser.add_argument("--expected-sha256")
     args=parser.parse_args()
     try:
         with workspace_scope(args.workspace):
             if args.verify_report:
-                if args.contract is not None or args.versions is not None:
+                if args.contract is not None or args.versions is not None or args.policy is not None:
                     raise ValueError("Trajectory verification uses its recorded versions")
                 if args.expected_sha256 is not None and not re.fullmatch("[0-9a-f]{64}",args.expected_sha256):
                     raise ValueError("Invalid expected digest")
@@ -134,12 +162,15 @@ def main():
             else:
                 if args.contract is None or args.versions is None or args.expected_sha256 is not None:
                     raise ValueError("Trajectory needs contract and ordered versions")
-                report=seal_trajectory(args.contract,args.versions,args.jobs)
+                policy=load_bounded(args.policy,1024*1024) if args.policy else None
+                if args.policy is not None and not isinstance(policy,dict):
+                    raise ValueError("Trajectory policy must be a JSON object")
+                report=seal_trajectory(args.contract,args.versions,args.jobs,policy)
     except (OSError,ValueError,RuntimeError,KeyError,TypeError,RecursionError,subprocess.TimeoutExpired) as exc:
         print(f"seamline: {exc}",file=sys.stderr)
         return 2
     print(json.dumps(report,sort_keys=True,indent=2,allow_nan=False))
-    return 0
+    return 3 if report.get("policyPassed") is False or report.get("policy",{}).get("passed") is False else 0
 
 
 if __name__=="__main__":
