@@ -369,3 +369,15 @@ or mismatched sources error out rather than silently yielding a decision.
 Replay the decision with `seamline verify chain-batch REPORT`; every
 native route, transformation and final atomic gate is re-evaluated,
 including denials, with the exact source and manifest binding.
+
+### Dependency-aware rollout wave planning
+
+`bin/seamline rollout-plan examples/rollout-graph.json > rollout.json`
+plans up to eight named documents. Each node declares dependencies and a
+positive planning weight; explicit per-wave document and weight budgets
+restrict the chosen prefix of ready documents in manifest order. Dependencies
+must finish in earlier waves, never merely in the same wave. The native CUE
+graph reports missing dependency edges or a concrete cycle witness instead
+of claiming an executable rollout. No caller data is changed.
+Replay with `bin/seamline verify rollout-plan rollout.json`. Planning weights
+are user-provided policy, not inferred deployment safety.

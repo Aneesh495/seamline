@@ -7,6 +7,7 @@ analysis/chain-intents.cue
 analysis/classification.cue
 analysis/collector-domain.cue
 analysis/policy.cue
+analysis/rollout-graph.cue
 analysis/routes.cue
 analysis/trajectory-policy.cue
 analysis/trajectory.cue
@@ -26,6 +27,7 @@ examples/new-valid-old-invalid.json
 examples/old-valid-new-invalid.json
 examples/policy-strict.json
 examples/policy-webhook-migration.json
+examples/rollout-graph.json
 examples/webhook-both-valid.json
 examples/webhook-migration-intent.json
 examples/webhook-migration-source.json
@@ -45,6 +47,7 @@ scripts/chain_batch.py
 scripts/migrate.py
 scripts/package-files.txt
 scripts/package.py
+scripts/rollout.py
 scripts/routes.py
 scripts/trajectory.py
 tests/test_analysis.py
@@ -61,6 +64,7 @@ tests/test_migrations.py
 tests/test_policy.py
 tests/test_receipts.py
 tests/test_registry.py
+tests/test_rollout_graph.py
 tests/test_routes.py
 tests/test_trajectory.py
 tests/test_trajectory_policy.py
