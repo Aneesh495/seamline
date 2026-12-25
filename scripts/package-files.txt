@@ -5,6 +5,7 @@ VERSION
 analysis/classification.cue
 analysis/collector-domain.cue
 analysis/policy.cue
+analysis/routes.cue
 analysis/webhook-domain.cue
 bin/seamline
 contracts/collector.cue
@@ -26,6 +27,7 @@ examples/workspaces/retention/contracts/retention.cue
 examples/workspaces/retention/examples/reference.json
 examples/workspaces/retention/registry/contracts.cue
 migrations/collector-v1-v2.cue
+migrations/collector-v2-v3.cue
 migrations/webhook-v1-v2.cue
 registry/contracts.cue
 scripts/analyze.py
@@ -34,6 +36,7 @@ scripts/bootstrap-cue.sh
 scripts/migrate.py
 scripts/package-files.txt
 scripts/package.py
+scripts/routes.py
 tests/test_analysis.py
 tests/test_batch.py
 tests/test_cli.py
@@ -41,8 +44,10 @@ tests/test_contracts.py
 tests/test_distribution.py
 tests/test_explanations.py
 tests/test_migration_receipts.py
+tests/test_migration_typed_diff.py
 tests/test_migrations.py
 tests/test_policy.py
 tests/test_receipts.py
 tests/test_registry.py
+tests/test_routes.py
 tests/test_workspace.py

@@ -277,3 +277,15 @@ Use `--expected-sha256 HEX` with the independently stored
 `receipt.batchSHA256` to identify the specific report. The manifest is
 bounded to 1 MiB and the report to 64 MiB. This is finite-domain evidence,
 not universal schema subsumption, authentication, or deployment permission.
+
+### Version routes
+
+`bin/seamline route --contract collector --from v1 --to v3` plans the
+registered two-edge migration without applying it. The bounded native CUE
+graph enumerates simple paths through up to six declared versions, checks
+endpoint membership and duplicate edges, and returns a concrete cycle
+witness if any cycle exists. A unique route may be planned; absence,
+ambiguity, and cyclic graphs are explicit denied decisions (exit 3).
+An identity route is valid in an acyclic graph. The original direct
+`migrate` command remains pinned to its original v1→v2 behavior; the
+explicit collector v2→v3 contract tightens batch and retry budgets.

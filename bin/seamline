@@ -14,6 +14,7 @@ USAGE = """Usage: seamline <command> [options]
   compare                 Evaluate finite configuration compatibility
   compare-batch           Evaluate a named JSON batch of compatibility gates
   migrate                 Apply an explicitly authorized migration intent
+  route                   Plan a registered version migration route
   verify compare REPORT   Replay a saved compatibility receipt
   verify migration REPORT Replay a saved migration receipt
   verify batch REPORT     Replay an entire saved batch decision
@@ -75,8 +76,8 @@ def main(argv):
             args.extend(["--jobs", str(options.jobs)])
         if kind in ("compare", "batch") and options.workspace is not None:
             args.extend(["--workspace", options.workspace])
-    elif command in ("compare", "migrate", "compare-batch"):
-        script = {"compare": "analyze.py", "migrate": "migrate.py", "compare-batch": "batch.py"}[command]
+    elif command in ("compare", "migrate", "compare-batch", "route"):
+        script = {"compare": "analyze.py", "migrate": "migrate.py", "compare-batch": "batch.py", "route": "routes.py"}[command]
     else:
         print(f"seamline: unknown command: {command}", file=sys.stderr)
         return 2
