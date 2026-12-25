@@ -318,3 +318,21 @@ schemas. The historical v1/v2 pair continues to use its original
 reference. Conflicting version-specific reference declarations fail
 rather than silently picking a direction's control. Receipts bind the
 actually selected control bytes.
+
+### Multi-version acceptance trajectories
+
+`seamline trajectory --contract collector --versions v1 v2 v3 --jobs 8`
+evaluates the same finite witness corpus exactly once per selected version.
+Every witness retains its native validation result at each stage; CUE
+computes adjacent breaking/introduced/retained/outside counts, persistent
+acceptance, baseline losses, temporary loss and reintroduction. Comparing
+only endpoints can miss intermediate breakage. The supplied order is a
+comparison trajectory, not a claim that every step is a registered migration.
+Versions must be distinct and share a reference control. A trusted local
+contract workspace can also be selected with `--workspace`.
+
+Use `seamline verify trajectory REPORT --expected-sha256 HEX` to re-run and
+verify the entire sealed finite report. This verifies the native model,
+registry/control and evaluator fingerprints and exact witness outcomes,
+not unrestricted compatibility or a live rollout. The report is bounded to
+six versions and 4,096 declared witnesses.

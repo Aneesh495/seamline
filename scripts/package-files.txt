@@ -7,6 +7,7 @@ analysis/classification.cue
 analysis/collector-domain.cue
 analysis/policy.cue
 analysis/routes.cue
+analysis/trajectory.cue
 analysis/webhook-domain.cue
 bin/seamline
 contracts/collector.cue
@@ -41,6 +42,7 @@ scripts/migrate.py
 scripts/package-files.txt
 scripts/package.py
 scripts/routes.py
+scripts/trajectory.py
 tests/test_analysis.py
 tests/test_batch.py
 tests/test_chain.py
@@ -55,5 +57,6 @@ tests/test_policy.py
 tests/test_receipts.py
 tests/test_registry.py
 tests/test_routes.py
+tests/test_trajectory.py
 tests/test_v3_control.py
 tests/test_workspace.py
