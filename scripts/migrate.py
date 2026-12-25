@@ -25,7 +25,7 @@ def field_changes(before, after, prefix=""):
         return changes
     if type(before) is not type(after):
         raise RuntimeError("Migration changed a field type")
-    return [] if before == after else [{"field": prefix, "before": before, "after": after}]
+    return [] if canonical(before) == canonical(after) else [{"field": prefix, "before": before, "after": after}]
 
 
 def verify_intent(source, output, intent, paths):
