@@ -310,3 +310,11 @@ An optional expected digest binds an independently saved report identity.
 The receipt includes the hashes of the registry, both native route and
 intent models, every selected transformer, schema and evaluators. A
 digest is not a signature or a proof over undeclared configurations.
+
+Version-specific reference controls are declared in the registry. The
+collector v3 control uses batch size 512; comparisons involving v3
+select that control in either direction and verify it against both
+schemas. The historical v1/v2 pair continues to use its original
+reference. Conflicting version-specific reference declarations fail
+rather than silently picking a direction's control. Receipts bind the
+actually selected control bytes.
