@@ -2,6 +2,7 @@ LICENSE
 Makefile
 README.md
 VERSION
+analysis/chain-batch.cue
 analysis/chain-intents.cue
 analysis/classification.cue
 analysis/collector-domain.cue
@@ -17,6 +18,7 @@ docs/architecture.md
 examples/batch-webhook.json
 examples/both-valid.json
 examples/collector-chain-intents.json
+examples/collector-migration-batch.json
 examples/collector-migration-intent.json
 examples/collector-v3-control.json
 examples/neither-valid.json
@@ -39,6 +41,7 @@ scripts/analyze.py
 scripts/batch.py
 scripts/bootstrap-cue.sh
 scripts/chain.py
+scripts/chain_batch.py
 scripts/migrate.py
 scripts/package-files.txt
 scripts/package.py
@@ -47,6 +50,7 @@ scripts/trajectory.py
 tests/test_analysis.py
 tests/test_batch.py
 tests/test_chain.py
+tests/test_chain_batch.py
 tests/test_cli.py
 tests/test_contracts.py
 tests/test_distribution.py

@@ -17,8 +17,10 @@ USAGE = """Usage: seamline <command> [options]
   trajectory              Evaluate an ordered version acceptance trajectory
   route                   Plan a registered version migration route
   migrate-route           Apply a unique route with explicit per-edge intents
+  migrate-batch           Gate multiple document routes atomically
   verify trajectory REPORT Replay a sealed version trajectory
   verify chain REPORT     Replay a sealed route migration
+  verify chain-batch REPORT Replay a sealed document batch
   verify compare REPORT   Replay a saved compatibility receipt
   verify migration REPORT Replay a saved migration receipt
   verify batch REPORT     Replay an entire saved batch decision
@@ -62,11 +64,11 @@ def main(argv):
         if args in (["--help"], ["-h"]):
             print(USAGE, end="")
             return 0
-        if len(args) < 2 or args[0] not in ("compare", "migration", "batch", "chain", "trajectory") or args[1].startswith("-"):
-            print("seamline: verify expects compare, migration, batch, trajectory or chain followed by REPORT", file=sys.stderr)
+        if len(args) < 2 or args[0] not in ("compare", "migration", "batch", "chain", "trajectory", "chain-batch") or args[1].startswith("-"):
+            print("seamline: verify expects compare, migration, batch, trajectory, chain or chain-batch followed by REPORT", file=sys.stderr)
             return 2
         kind, report, *rest = args
-        script = {"compare": "analyze.py", "migration": "migrate.py", "batch": "batch.py", "chain": "chain.py", "trajectory": "trajectory.py"}[kind]
+        script = {"compare": "analyze.py", "migration": "migrate.py", "batch": "batch.py", "chain": "chain.py", "trajectory": "trajectory.py", "chain-batch": "chain_batch.py"}[kind]
         parser = argparse.ArgumentParser(prog=f"seamline verify {kind}", allow_abbrev=False)
         parser.add_argument("--expected-sha256")
         if kind in ("compare", "batch", "trajectory"):
@@ -80,8 +82,8 @@ def main(argv):
             args.extend(["--jobs", str(options.jobs)])
         if kind in ("compare", "batch", "trajectory") and options.workspace is not None:
             args.extend(["--workspace", options.workspace])
-    elif command in ("compare", "migrate", "compare-batch", "route", "migrate-route", "trajectory"):
-        script = {"compare": "analyze.py", "migrate": "migrate.py", "compare-batch": "batch.py", "route": "routes.py", "migrate-route": "chain.py", "trajectory": "trajectory.py"}[command]
+    elif command in ("compare", "migrate", "compare-batch", "route", "migrate-route", "trajectory", "migrate-batch"):
+        script = {"compare": "analyze.py", "migrate": "migrate.py", "compare-batch": "batch.py", "route": "routes.py", "migrate-route": "chain.py", "trajectory": "trajectory.py", "migrate-batch": "chain_batch.py"}[command]
     else:
         print(f"seamline: unknown command: {command}", file=sys.stderr)
         return 2

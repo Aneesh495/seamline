@@ -167,3 +167,13 @@ from the raw native validation outcomes, detects prohibited rejection
 fields at the exact loss edge, and preserves a deterministic denial
 receipt. A temporary loss is charged even if the final version accepts
 the same witness. The Python code only transports inputs and binds replay.
+
+Multi-document migration composes the same registered native chain
+engine. A CUE manifest enumerates bounded named documents; per-route
+preflight checks exact intent alignment before transforms. The native
+batch gate derives acceptance counts and either emits the ordered
+authorized final candidate list or null. Individual receipts preserve
+diagnostic proposals and denial steps but do not constitute final batch
+outputs. The host snapshots each chain's actual source fingerprints
+before, during and after evaluation and binds/replays the full manifest
+and its entire result. It does not update deployments or caller files.
