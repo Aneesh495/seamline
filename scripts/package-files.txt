@@ -43,6 +43,7 @@ migrations/collector-v1-v2.cue
 migrations/collector-v2-v3.cue
 migrations/webhook-v1-v2.cue
 registry/contracts.cue
+release/preview.json
 scripts/analyze.py
 scripts/batch.py
 scripts/bootstrap-cue.sh
@@ -51,6 +52,7 @@ scripts/chain_batch.py
 scripts/migrate.py
 scripts/package-files.txt
 scripts/package.py
+scripts/publish_preview.py
 scripts/rollout.py
 scripts/rollout_migration.py
 scripts/routes.py
@@ -70,6 +72,7 @@ tests/test_migrations.py
 tests/test_policy.py
 tests/test_receipts.py
 tests/test_registry.py
+tests/test_release.py
 tests/test_rollout_graph.py
 tests/test_rollout_migration.py
 tests/test_routes.py
