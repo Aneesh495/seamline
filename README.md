@@ -351,3 +351,21 @@ independent. Prohibited fields report the exact breaking witness and edge.
 CUE reclassifies the raw stage decisions to evaluate policy, rather than
 trusting host-provided aggregate counts. An explicit policy denial returns
 3 and a sealed report; replay returns 3 as well if denial is reproduced.
+
+### Atomic document-batch migration
+
+`seamline migrate-batch examples/collector-migration-batch.json` evaluates
+one to eight named document routes with explicit per-edge intents. All
+manifest fields and route alignments are preflighted before transforming
+any document. The example returns 3: one document has complete consent,
+the other denies an intermediate step. CUE controls the all-or-nothing
+batch gate; `gate.outputs` is null on any denial, otherwise it contains
+the ordered set of named final candidates. Individual sealed chain
+reports remain in the decision artifact as audit evidence, including
+proposed accepted candidates, not authorized batch outputs. No caller
+file is rewritten and no configuration is deployed. Invalid manifests
+or mismatched sources error out rather than silently yielding a decision.
+
+Replay the decision with `seamline verify chain-batch REPORT`; every
+native route, transformation and final atomic gate is re-evaluated,
+including denials, with the exact source and manifest binding.
