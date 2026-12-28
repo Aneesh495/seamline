@@ -170,3 +170,23 @@ class RolloutMigrationTests(unittest.TestCase):
         row={"name":"a","report":{"targetAccepted":True,"output":{"value":1},"failedStep":None,"steps":[]}}
         with self.assertRaises((ValueError,RuntimeError)):
             rm.native_gate(plan,[[row],[row]])
+
+
+    def test_native_gate_rejects_inconsistent_plan_state_and_wave_numbering(self):
+        ready={"status":"ready","waves":[{"index":1,"documents":["a"],"weight":1}],"unresolved":[]}
+        row={"name":"a","report":{"targetAccepted":True,"output":{"value":1},"failedStep":None,"steps":[]}}
+        self.assertEqual(rm.native_gate(ready,[[row]])["decision"],"allowed")
+        variants=[
+            (ready|{"unresolved":["b"]},[[row]]),
+            (ready|{"waves":[]},[]),
+            (ready|{"waves":[{"index":2,"documents":["a"],"weight":1}]},[[row]]),
+            (ready|{"waves":[{"index":1,"documents":["a"],"weight":0}]},[[row]]),
+            (ready|{"waves":[{"index":1,"documents":[],"weight":1}]},[[]]),
+            (ready|{"status":"cyclic"},[]),
+            (ready|{"status":"missing-dependency","unresolved":["b"]},[]),
+        ]
+        for plan,waves in variants:
+            with self.subTest(plan=plan),self.assertRaises((RuntimeError,ValueError)):
+                rm.native_gate(plan,waves)
+        blocked={"status":"cyclic","waves":ready["waves"],"unresolved":["b"]}
+        self.assertEqual(rm.native_gate(blocked,[])["decision"],"blocked")
