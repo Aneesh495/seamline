@@ -68,6 +68,21 @@ requirements: [...{
 		}
 	}
 }
+// A ready native plan must bind every linked requirement to exactly one
+// earlier predecessor wave and one later consumer wave. Otherwise an
+// absent predicate iteration must not silently count as an allowed result.
+if plan.status=="ready" {
+    _plannedNames: [for w in plan.waves for d in w.documents {d}]
+    _uniquePlanned: list.UniqueItems(_plannedNames)
+    _orderedRequirements: [
+        for r in requirements
+        let consumers = [for i,w in plan.waves if list.Contains(w.documents,r.consumer) {i}]
+        let predecessors = [for i,w in plan.waves if list.Contains(w.documents,r.dependency) {i}]
+        if len(consumers)==1 && len(predecessors)==1
+        if predecessors[0]<consumers[0] {r},
+    ]
+    if !_uniquePlanned || len(_orderedRequirements)!=len(requirements) {gate: _|_}
+}
 _bound: len(waves)<=len(plan.waves)
 if plan.status!="ready" {waves:[]}
 #WaveDecision: {
