@@ -27,6 +27,9 @@ def native_plan(manifest):
         validated=checked_json("export",*files,"-e","manifest")
         if canonical(validated)!=canonical(manifest):
             raise RuntimeError("Native rollout changed explicit manifest")
+        # Require the derived native request to be fully concrete before using
+        # its result, including all explicit v4 estimates and capacity bounds.
+        checked_json("export",*files,"-e","request")
         return checked_json("export",*files,"-e","result"), checked_json("export",*files,"-e","requirements")
 
 

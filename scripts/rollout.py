@@ -21,6 +21,12 @@ def evaluate_graph(request):
     with TemporaryDirectory(prefix="seamline-rollout-graph-") as directory:
         source=Path(directory)/"graph.json"
         source.write_text(canonical({"request":request})+"\n")
+        # Export the input itself first: a partially evaluated result can omit
+        # an incomplete required field when a CUE comprehension does not select it.
+        # The native schema, not a Python copy of its constraints, validates it.
+        validated=checked_json("export",str(MODEL),str(source),"-e","request")
+        if canonical(validated)!=canonical(request):
+            raise RuntimeError("Native rollout graph changed explicit request")
         return checked_json("export",str(MODEL),str(source),"-e","result")
 
 

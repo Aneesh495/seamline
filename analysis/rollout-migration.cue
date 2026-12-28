@@ -14,6 +14,7 @@ import "list"
 	name: #Name
 	dependsOn: [...#Name]
 	weight: int & >=1 & <=100
+	plannedEdits?: int & >=0 & <=1000
 	contract: #Name
 	from: #Version
 	to: #Version
@@ -23,18 +24,29 @@ import "list"
 	_bound: true & (len(intents)<=5)
 }
 manifest: {
-	format: "seamline-rollout-migration-v1" | "seamline-rollout-migration-v2" | "seamline-rollout-migration-v3"
+	format: "seamline-rollout-migration-v1" | "seamline-rollout-migration-v2" | "seamline-rollout-migration-v3" | "seamline-rollout-migration-v4"
 	documents: [#MigrationDocument,...#MigrationDocument]
 	maxWaveDocuments: int
 	maxWaveWeight: int
 	policy?: #RolloutPolicy
+	if format=="seamline-rollout-migration-v4" {
+		policy:#RolloutPolicy
+		documents: [...(#MigrationDocument & {plannedEdits:int})]
+	}
+	if format!="seamline-rollout-migration-v4" {documents: [...(#MigrationDocument & {plannedEdits?: _|_})]}
 }
 // The exact graph used by the native planner is derived, not caller-supplied.
 request: {
 	if manifest.format=="seamline-rollout-migration-v1" {format:"seamline-rollout-graph-v1"}
 	if manifest.format=="seamline-rollout-migration-v2" {format:"seamline-rollout-graph-v2"}
 	if manifest.format=="seamline-rollout-migration-v3" {format:"seamline-rollout-graph-v3"}
-	documents: [for d in manifest.documents {{name:d.name,dependsOn:d.dependsOn,weight:d.weight}}]
+	if manifest.format=="seamline-rollout-migration-v4" {
+		format:"seamline-rollout-graph-v4"
+		maxWavePlannedEdits:manifest.policy.maxEditsPerWave
+	}
+	documents: [for d in manifest.documents {{name:d.name,dependsOn:d.dependsOn,weight:d.weight
+		if manifest.format=="seamline-rollout-migration-v4" {plannedEdits:d.plannedEdits}
+	}}]
 	maxWaveDocuments: manifest.maxWaveDocuments
 	maxWaveWeight: manifest.maxWaveWeight
 }

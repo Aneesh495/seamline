@@ -231,3 +231,31 @@ class GloballyOptimalMigrationTests(unittest.TestCase):
         self.assertEqual([[d["name"] for d in wave] for wave in r["waves"]],
                          [wave["documents"] for wave in r["plan"]["waves"]])
         self.assertTrue(rm.verify_rollout(r)["verified"])
+
+
+class EditAwareMigrationTests(unittest.TestCase):
+    def test_planned_edits_improve_actual_policy_but_never_override_native_gate(self):
+        base=data()["documents"][0]
+        m=data()
+        m["documents"]=[base|{"name":name,"dependsOn":[]}
+                        for name in ("a","b","c")]
+        m["maxWaveDocuments"]=3;m["maxWaveWeight"]=3
+        m["policy"]={"maxEditsPerWave":5,"maxCumulativeEdits":15,"protectedFields":[]}
+        m["format"]="seamline-rollout-migration-v3"
+        denied=rm.seal_rollout(m)
+        self.assertEqual(denied["plan"]["optimality"]["minimumWaves"],1)
+        self.assertEqual(denied["gate"]["decision"],"denied")
+        m["format"]="seamline-rollout-migration-v4"
+        m["documents"]=[d|{"plannedEdits":5} for d in m["documents"]]
+        allowed=rm.seal_rollout(m)
+        self.assertEqual(allowed["plan"]["optimality"]["minimumWaves"],3)
+        self.assertEqual(allowed["gate"]["decision"],"allowed")
+        self.assertEqual([w["editCount"] for w in allowed["gate"]["waveResults"]],[5,5,5])
+        self.assertTrue(rm.verify_rollout(allowed)["verified"])
+        m["documents"]=[d|{"plannedEdits":0} for d in m["documents"]]
+        actual=rm.seal_rollout(m)
+        self.assertEqual(actual["plan"]["optimality"]["plannedEditsByWave"],[0])
+        self.assertEqual(actual["gate"]["decision"],"denied")
+        self.assertIsNone(actual["gate"]["waveResults"][0]["outputs"])
+        self.assertEqual(actual["gate"]["waveResults"][0]["policyViolations"][0]["kind"],"wave-edit-budget")
+        self.assertTrue(rm.verify_rollout(actual)["verified"])
