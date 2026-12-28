@@ -430,3 +430,19 @@ edit limit. Both controls withhold the entire third wave and do not execute
 the fourth. The native policy gate emits a separate ordered `finalOutputs`
 candidate bundle only when every wave is allowed; otherwise it is null. The example models configuration decisions, not a connection to
 live infrastructure or a claim of arbitrary unbounded compatibility.
+
+### Versioned capacity-packed rollout waves
+
+The existing `seamline-rollout-graph-v1` request retains input-order prefix
+selection. To opt into native bounded wave packing, use
+`"format": "seamline-rollout-graph-v2"` with the same graph fields, then
+`seamline rollout-plan graph.json` and `seamline verify rollout-plan report.json`.
+At each dependency-ready frontier, CUE enumerates every subset (at most 256),
+choosing the feasible wave with maximum document count, then maximum total
+weight, then earliest input order. For independent weights [3,3,1,1], a
+2-document/4-weight bound uses two packed waves rather than three legacy waves.
+This is a **local** optimum, not a proof of minimum total waves: later dependency
+availability can favor another ordering. Use the opt-in
+`seamline-rollout-migration-v2` manifest to consume the same native plan in
+`migrate-rollout`; its existing atomic wave gate and fail-closed policy checks
+remain authoritative. No deployments or input file edits are performed.
