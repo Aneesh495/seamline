@@ -26,8 +26,8 @@ class FakeProvider:
     def create(self, commit, dist):
         self.created.append((commit, dist))
         self.tag = {"object": {"type": "commit", "sha": commit}}
-        self.release = {"tag_name": "v0.2.0-preview", "prerelease": True, "draft": False,
-                        "assets": [{"name": "seamline-0.2.0-preview.tar.gz"}, {"name": "seamline-0.2.0-preview.tar.gz.sha256"}]}
+        self.release = {"tag_name": "v0.3.0-preview", "prerelease": True, "draft": False,
+                        "assets": [{"name": "seamline-0.3.0-preview.tar.gz"}, {"name": "seamline-0.3.0-preview.tar.gz.sha256"}]}
 
     def verify_assets(self, dist):
         self.verified.append(dist)
@@ -51,8 +51,8 @@ class PreviewTests(unittest.TestCase):
         from publish_preview import publish
         sha = "a"*40
         tag = {"object": {"type": "commit", "sha": sha}}
-        valid = {"tag_name": "v0.2.0-preview", "prerelease": True, "draft": False,
-                 "assets": [{"name": "seamline-0.2.0-preview.tar.gz"}, {"name": "seamline-0.2.0-preview.tar.gz.sha256"}]}
+        valid = {"tag_name": "v0.3.0-preview", "prerelease": True, "draft": False,
+                 "assets": [{"name": "seamline-0.3.0-preview.tar.gz"}, {"name": "seamline-0.3.0-preview.tar.gz.sha256"}]}
         for provider in (FakeProvider(tag, None), FakeProvider(None, valid),
                          FakeProvider(tag, dict(valid, assets=[])),
                          FakeProvider(tag, dict(valid, draft=True)),
@@ -75,20 +75,20 @@ class PreviewTests(unittest.TestCase):
 
     def test_exact_archive_checksum_and_declaration(self):
         from publish_preview import validate_dist, validate_declaration
-        self.assertEqual(validate_declaration(ROOT/"release/preview.json"), "v0.2.0-preview")
+        self.assertEqual(validate_declaration(ROOT/"release/preview.json"), "v0.3.0-preview")
         with tempfile.TemporaryDirectory() as temp:
             dist=Path(temp)
-            archive=dist/"seamline-0.2.0-preview.tar.gz"
+            archive=dist/"seamline-0.3.0-preview.tar.gz"
             archive.write_bytes(b"test archive")
             digest=hashlib.sha256(archive.read_bytes()).hexdigest()
-            sums=dist/"seamline-0.2.0-preview.tar.gz.sha256"
-            sums.write_text(f"{digest}  seamline-0.2.0-preview.tar.gz\n")
+            sums=dist/"seamline-0.3.0-preview.tar.gz.sha256"
+            sums.write_text(f"{digest}  seamline-0.3.0-preview.tar.gz\n")
             self.assertEqual(validate_dist(dist),digest)
             archive.write_bytes(b"changed archive")
             with self.assertRaises(ValueError):
                 validate_dist(dist)
             archive.write_bytes(b"test archive")
-            sums.write_text(f"{digest}  ../seamline-0.2.0-preview.tar.gz\n")
+            sums.write_text(f"{digest}  ../seamline-0.3.0-preview.tar.gz\n")
             with self.assertRaises(ValueError):
                 validate_dist(dist)
             declaration=dist/"other.json"

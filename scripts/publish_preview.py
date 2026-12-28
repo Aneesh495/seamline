@@ -13,11 +13,11 @@ import tempfile
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
-TAG = "v0.2.0-preview"
-TITLE = "Seamline v0.2.0-preview"
+TAG = "v0.3.0-preview"
+TITLE = "Seamline v0.3.0-preview"
 REPOSITORY = "Aneesh495/seamline"
 REPOSITORY_ID = "1509242651"
-ASSETS = ("seamline-0.2.0-preview.tar.gz", "seamline-0.2.0-preview.tar.gz.sha256")
+ASSETS = ("seamline-0.3.0-preview.tar.gz", "seamline-0.3.0-preview.tar.gz.sha256")
 DECLARATION = {"tag": TAG, "title": TITLE, "prerelease": True}
 
 
@@ -128,8 +128,8 @@ class GitHubProvider:
     def create(self, commit, dist):
         subprocess.run(["gh", "release", "create", TAG, "--repo", REPOSITORY,
                         "--target", commit, "--title", TITLE, "--prerelease",
-                        "--notes", "Verified Linux x86-64 CUE v0.18.1 contract evolution, migration and wave-gated rollout source preview. "
-                        "Verify seamline-0.2.0-preview.tar.gz.sha256, extract, bootstrap the pinned runtime, and run make test.",
+                        "--notes", "Verified Linux x86-64 CUE v0.18.1 contract evolution and bounded minimum-wave, edit-aware migration rollout source preview. "
+                        "Verify seamline-0.3.0-preview.tar.gz.sha256, extract, bootstrap the pinned runtime, and run make test.",
                         *[str(dist/name) for name in ASSETS]], check=True, timeout=120)
 
     def verify_assets(self, dist):

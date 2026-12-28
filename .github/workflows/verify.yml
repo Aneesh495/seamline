@@ -76,22 +76,22 @@ jobs:
       - name: Build and verify reproducible source distribution
         run: |
           make package
-          (cd dist && sha256sum -c seamline-0.2.0-preview.tar.gz.sha256)
+          (cd dist && sha256sum -c seamline-0.3.0-preview.tar.gz.sha256)
           stage=$(mktemp -d)
           trap 'rm -rf "$stage"' EXIT
           python scripts/package.py "$stage/second.tar.gz"
-          cmp dist/seamline-0.2.0-preview.tar.gz "$stage/second.tar.gz"
+          cmp dist/seamline-0.3.0-preview.tar.gz "$stage/second.tar.gz"
           tar -xzf "$stage/second.tar.gz" -C "$stage"
-          CUE="$PWD/.build/cue" "$stage/seamline-0.2.0-preview/bin/seamline" verify migration candidate.json
+          CUE="$PWD/.build/cue" "$stage/seamline-0.3.0-preview/bin/seamline" verify migration candidate.json
 
 
       - name: Full relocated suite and representative native rollout replay
         run: |
           stage=$(mktemp -d)
           trap 'rm -rf "$stage"' EXIT
-          tar -xzf dist/seamline-0.2.0-preview.tar.gz -C "$stage"
+          tar -xzf dist/seamline-0.3.0-preview.tar.gz -C "$stage"
           runtime=$(realpath .build/cue)
-          installed="$stage/seamline-0.2.0-preview"
+          installed="$stage/seamline-0.3.0-preview"
           CUE="$runtime" make -C "$installed" test
           CUE="$runtime" "$installed/bin/seamline" migrate-rollout "$installed/examples/enterprise-rollout.json" > enterprise.json
           CUE="$runtime" "$installed/bin/seamline" verify rollout-migration enterprise.json > verified-enterprise.json
