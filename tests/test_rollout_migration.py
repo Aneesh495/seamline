@@ -147,3 +147,26 @@ class RolloutMigrationTests(unittest.TestCase):
             result=subprocess.run([str(cli),"verify","rollout-migration",str(report)],cwd=td,capture_output=True,text=True,timeout=30)
             self.assertEqual(result.returncode,3,result.stderr)
             self.assertTrue(json.loads(result.stdout)["verified"])
+
+
+    def test_native_gate_requires_every_linked_dependency_to_precede_its_consumer(self):
+        plan={"status":"ready","waves":[{"index":1,"documents":["a"],"weight":1},
+                                       {"index":2,"documents":["b"],"weight":1}],"unresolved":[]}
+        def outcome(name):
+            return {"name":name,"report":{"targetAccepted":True,"output":{"value":1},
+                                            "failedStep":None,"steps":[]}}
+        waves=[[outcome("a")],[outcome("b")]]
+        req={"consumer":"b","dependency":"a","consumerPath":["value"],
+             "dependencyPath":["value"],"operator":"equal","linked":True}
+        self.assertEqual(rm.native_gate(plan,waves,[req])["decision"],"allowed")
+        for invalid in (req|{"dependency":"missing"},req|{"consumer":"missing"},
+                        req|{"consumer":"a","dependency":"b"},req|{"dependency":"b"}):
+            with self.subTest(requirement=invalid),self.assertRaises((ValueError,RuntimeError)):
+                rm.native_gate(plan,waves,[invalid])
+
+    def test_native_ready_gate_rejects_duplicate_planned_documents(self):
+        plan={"status":"ready","waves":[{"index":1,"documents":["a"],"weight":1},
+                                       {"index":2,"documents":["a"],"weight":1}],"unresolved":[]}
+        row={"name":"a","report":{"targetAccepted":True,"output":{"value":1},"failedStep":None,"steps":[]}}
+        with self.assertRaises((ValueError,RuntimeError)):
+            rm.native_gate(plan,[[row],[row]])
