@@ -34,16 +34,26 @@ request: {
 	_known: true & list.Contains(versions, from) & list.Contains(versions, to)
 	_knownEdges: true & (len([for e in edges if !list.Contains(versions,e.from) || !list.Contains(versions,e.to) {e}]) == 0)
 }
-_walk0: [for v in request.versions {[v]}]
-_walk1: (#Walk & {paths: _walk0, graph: request.edges}).next
-_walk2: (#Walk & {paths: _walk1, graph: request.edges}).next
-_walk3: (#Walk & {paths: _walk2, graph: request.edges}).next
-_walk4: (#Walk & {paths: _walk3, graph: request.edges}).next
-_walk5: (#Walk & {paths: _walk4, graph: request.edges}).next
+// Permuting a graph's input records must not change its published route
+// candidates or chosen cycle witness. Sort native version and edge keys,
+// retaining every edge and the original semantic validation above.
+_orderedVertices: list.SortStrings(request.versions)
+_orderedKeys: list.SortStrings([for e in request.edges {"\(e.from):\(e.to)"}])
+_orderedEdges: [
+    for key in _orderedKeys
+    for e in request.edges
+    if "\(e.from):\(e.to)" == key {e},
+]
+_walk0: [for v in _orderedVertices {[v]}]
+_walk1: (#Walk & {paths: _walk0, graph: _orderedEdges}).next
+_walk2: (#Walk & {paths: _walk1, graph: _orderedEdges}).next
+_walk3: (#Walk & {paths: _walk2, graph: _orderedEdges}).next
+_walk4: (#Walk & {paths: _walk3, graph: _orderedEdges}).next
+_walk5: (#Walk & {paths: _walk4, graph: _orderedEdges}).next
 _all: list.Concat([_walk0,_walk1,_walk2,_walk3,_walk4,_walk5])
 _cycles: [
 	for p in _all
-	for e in request.edges
+	for e in _orderedEdges
 	if e.from == p[len(p)-1] && e.to == p[0] {list.Concat([p,[e.to]])},
 ]
 result: {
