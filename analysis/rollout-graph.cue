@@ -9,17 +9,28 @@ import "list"
 	name: #Name
 	dependsOn: [...#Name]
 	weight: int & >=1 & <=100
+	plannedEdits?: int & >=0 & <=1000
 	_deps: true & list.UniqueItems(dependsOn) & (len(dependsOn)<=8)
 }
 request: {
-	format: "seamline-rollout-graph-v1" | "seamline-rollout-graph-v2" | "seamline-rollout-graph-v3"
+	format: "seamline-rollout-graph-v1" | "seamline-rollout-graph-v2" | "seamline-rollout-graph-v3" | "seamline-rollout-graph-v4"
 	documents: [#Node,...#Node]
 	maxWaveDocuments: int & >=1 & <=8
 	maxWaveWeight: int & >=1 & <=800
 	_unique: true & list.UniqueItems([for d in documents {d.name}])
 	_bound: true & (len(documents)<=8)
 	_weight: true & (len([for d in documents if d.weight>maxWaveWeight {d.name}])==0)
-	if format=="seamline-rollout-graph-v3" {documents: list.MaxItems(6)}
+	maxWavePlannedEdits?: int & >=0 & <=1000
+	if format=="seamline-rollout-graph-v3" || format=="seamline-rollout-graph-v4" {documents: list.MaxItems(6)}
+	if format=="seamline-rollout-graph-v4" {
+		maxWavePlannedEdits: int
+		documents: [...(#Node & {plannedEdits:int})]
+		_plannedBound: true & (len([for d in documents if d.plannedEdits>maxWavePlannedEdits {d.name}])==0)
+	}
+	if format!="seamline-rollout-graph-v4" {
+		maxWavePlannedEdits?: _|_
+		documents: [...(#Node & {plannedEdits?: _|_})]
+	}
 }
 _names: [for d in request.documents {d.name}]
 _missing: [for d in request.documents for dep in d.dependsOn if !list.Contains(_names,dep) {{name:d.name,dependency:dep}}]
@@ -30,6 +41,7 @@ _missing: [for d in request.documents for dep in d.dependsOn if !list.Contains(_
     ready: [...#Node]
     limit: int
     budget: int
+    editBudget: int
     _powers: [1,2,4,8,16,32,64,128,256]
     _maskCount: _powers[len(ready)]
     _options: [
@@ -38,7 +50,8 @@ _missing: [for d in request.documents for dep in d.dependsOn if !list.Contains(_
         let docs = [for i,d in ready
             if mod(div(mask,_powers[len(ready)-1-i]),2)==1 {d}]
         let used = list.Sum(list.Concat([[0],[for d in docs {d.weight}]]))
-        if len(docs)<=limit && used<=budget {{
+        let edits = list.Sum(list.Concat([[0],[for d in docs if d.plannedEdits!=_|_ {d.plannedEdits}]]))
+        if len(docs)<=limit && used<=budget && (editBudget<0 || edits<=editBudget) {{
             documents:docs
             score:1000*len(docs)+used
         }}
@@ -52,7 +65,8 @@ _missing: [for d in request.documents for dep in d.dependsOn if !list.Contains(_
 	done: [...#Name]
 	limit: int
 	budget: int
-	strategy: "seamline-rollout-graph-v1" | "seamline-rollout-graph-v2" | "seamline-rollout-graph-v3"
+	editBudget: int
+	strategy: "seamline-rollout-graph-v1" | "seamline-rollout-graph-v2" | "seamline-rollout-graph-v3" | "seamline-rollout-graph-v4"
 	ready: [for d in graph if !list.Contains(done,d.name)
 		if len([for dep in d.dependsOn if !list.Contains(done,dep) {dep}])==0 {d}]
 	chosen: [...#Node]
@@ -64,20 +78,24 @@ _missing: [for d in request.documents for dep in d.dependsOn if !list.Contains(_
 		let frontier = ready
 		let cap = limit
 		let remainingBudget = budget
-		chosen: (#Pack & {ready:frontier,limit:cap,budget:remainingBudget}).chosen
+		let remainingEdits = editBudget
+		chosen: (#Pack & {ready:frontier,limit:cap,budget:remainingBudget,editBudget:remainingEdits}).chosen
 	}
 	names: [for d in chosen {d.name}]
 	weight: list.Sum([for d in chosen {d.weight}])
 	after: list.Concat([done,names])
 }
-_s0: #Wave & {graph:request.documents,done:[],limit:request.maxWaveDocuments,budget:request.maxWaveWeight,strategy:request.format}
-_s1: #Wave & {graph:request.documents,done:_s0.after,limit:request.maxWaveDocuments,budget:request.maxWaveWeight,strategy:request.format}
-_s2: #Wave & {graph:request.documents,done:_s1.after,limit:request.maxWaveDocuments,budget:request.maxWaveWeight,strategy:request.format}
-_s3: #Wave & {graph:request.documents,done:_s2.after,limit:request.maxWaveDocuments,budget:request.maxWaveWeight,strategy:request.format}
-_s4: #Wave & {graph:request.documents,done:_s3.after,limit:request.maxWaveDocuments,budget:request.maxWaveWeight,strategy:request.format}
-_s5: #Wave & {graph:request.documents,done:_s4.after,limit:request.maxWaveDocuments,budget:request.maxWaveWeight,strategy:request.format}
-_s6: #Wave & {graph:request.documents,done:_s5.after,limit:request.maxWaveDocuments,budget:request.maxWaveWeight,strategy:request.format}
-_s7: #Wave & {graph:request.documents,done:_s6.after,limit:request.maxWaveDocuments,budget:request.maxWaveWeight,strategy:request.format}
+_plannedEditBudget: int
+if request.format=="seamline-rollout-graph-v4" {_plannedEditBudget:request.maxWavePlannedEdits}
+if request.format!="seamline-rollout-graph-v4" {_plannedEditBudget:-1}
+_s0: #Wave & {graph:request.documents,done:[],limit:request.maxWaveDocuments,budget:request.maxWaveWeight,editBudget:_plannedEditBudget,strategy:request.format}
+_s1: #Wave & {graph:request.documents,done:_s0.after,limit:request.maxWaveDocuments,budget:request.maxWaveWeight,editBudget:_plannedEditBudget,strategy:request.format}
+_s2: #Wave & {graph:request.documents,done:_s1.after,limit:request.maxWaveDocuments,budget:request.maxWaveWeight,editBudget:_plannedEditBudget,strategy:request.format}
+_s3: #Wave & {graph:request.documents,done:_s2.after,limit:request.maxWaveDocuments,budget:request.maxWaveWeight,editBudget:_plannedEditBudget,strategy:request.format}
+_s4: #Wave & {graph:request.documents,done:_s3.after,limit:request.maxWaveDocuments,budget:request.maxWaveWeight,editBudget:_plannedEditBudget,strategy:request.format}
+_s5: #Wave & {graph:request.documents,done:_s4.after,limit:request.maxWaveDocuments,budget:request.maxWaveWeight,editBudget:_plannedEditBudget,strategy:request.format}
+_s6: #Wave & {graph:request.documents,done:_s5.after,limit:request.maxWaveDocuments,budget:request.maxWaveWeight,editBudget:_plannedEditBudget,strategy:request.format}
+_s7: #Wave & {graph:request.documents,done:_s6.after,limit:request.maxWaveDocuments,budget:request.maxWaveWeight,editBudget:_plannedEditBudget,strategy:request.format}
 _steps: [_s0,_s1,_s2,_s3,_s4,_s5,_s6,_s7]
 _residual: [for name in _names if !list.Contains(_s7.after,name) {name}]
 
@@ -105,6 +123,7 @@ _residual: [for name in _names if !list.Contains(_s7.after,name) {name}]
 	graph: [...#Node] & list.MaxItems(6)
 	limit: int
 	budget: int
+	editBudget: int
 	_powers: [1,2,4,8,16,32,64]
 	_count: _powers[len(graph)]
 	_subsets: [for bits in list.Range(0,_count,1)
@@ -114,8 +133,9 @@ _residual: [for name in _names if !list.Contains(_s7.after,name) {name}]
 			names: [for d in docs {d.name}]
 			dependencies: list.Concat([for d in docs {d.dependsOn}])
 			weight: list.Sum(list.Concat([[0],[for d in docs {d.weight}]]))
+			plannedEdits: list.Sum(list.Concat([[0],[for d in docs if d.plannedEdits!=_|_ {d.plannedEdits}]]))
 		}}]
-	_waveMasks: [for w in _subsets if w.mask>0 && len(w.names)<=limit && w.weight<=budget {w}]
+	_waveMasks: [for w in _subsets if w.mask>0 && len(w.names)<=limit && w.weight<=budget && (editBudget<0 || w.plannedEdits<=editBudget) {w}]
 	_edges: [for before in _subsets {
 		[for w in _waveMasks
 			if len([for name in w.names if list.Contains(before.names,name) {name}])==0
@@ -151,6 +171,10 @@ _residual: [for name in _names if !list.Contains(_s7.after,name) {name}]
 		minimumWaves: _minimum
 		documentOrder: [for d in graph {d.name}]
 		completedMasksByWave: [for i,layer in _layers if i<=_minimum {layer}]
+		if editBudget>=0 {
+			plannedEditBudget: editBudget
+			plannedEditsByWave: [for i in list.Range(0,_minimum,1) {_subsets[_parents[_minimum-1-i]-_parents[_minimum-i]].plannedEdits}]
+		}
 	}
 }
 
@@ -174,15 +198,15 @@ result: {
 		cycleWitness: null
 	}
 	if len(_missing)==0 {
-		if request.format!="seamline-rollout-graph-v3" || len(_residual)>0 {
+		if (request.format!="seamline-rollout-graph-v3" && request.format!="seamline-rollout-graph-v4") || len(_residual)>0 {
 			waves: [for i,s in _steps if len(s.names)>0 {{index:i+1,documents:s.names,weight:s.weight}}]
 		}
 		unresolved: _residual
 		if len(_residual)==0 {
 			status:"ready"
 			cycleWitness:null
-			if request.format=="seamline-rollout-graph-v3" {
-				_global: #MinimumWaves & {graph:request.documents,limit:request.maxWaveDocuments,budget:request.maxWaveWeight}
+			if request.format=="seamline-rollout-graph-v3" || request.format=="seamline-rollout-graph-v4" {
+				_global: #MinimumWaves & {graph:request.documents,limit:request.maxWaveDocuments,budget:request.maxWaveWeight,editBudget:_plannedEditBudget}
 				waves: _global.waves
 				optimality: _global.optimality
 			}

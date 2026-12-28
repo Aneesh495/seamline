@@ -459,3 +459,12 @@ plans without an optimality claim. Seven and eight document graphs must use
 v1 or v2. The objective minimizes wave count only under the declared finite
 dependency/count/weight model; it does not predict runtime, risk, or migration
 policy acceptance. Verification regenerates the complete native result.
+
+The opt-in v4 planner additionally accepts a nonnegative `plannedEdits`
+count per document and `maxWavePlannedEdits` for the graph. Its exact layers
+also enforce that planning budget. In a v4 migration manifest, the graph
+budget is derived from the required native policy's `maxEditsPerWave`;
+declared counts are estimates, not authorization or verified changes. The
+actual CUE gate still measures every real transformation, checks protected
+fields and cumulative edits, and atomically denies any violating wave. A
+minimum plan cannot guarantee migration success if estimates are wrong.

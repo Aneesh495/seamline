@@ -166,7 +166,8 @@ def global_layers(data):
             ready=[d for d in nodes if d["name"] not in done and set(d["dependsOn"])<=done]
             for k in range(1,min(len(ready),data["maxWaveDocuments"])+1):
                 for wave in combinations(ready,k):
-                    if sum(d["weight"] for d in wave)<=data["maxWaveWeight"]:
+                    if (sum(d["weight"] for d in wave)<=data["maxWaveWeight"] and
+                            sum(d.get("plannedEdits",0) for d in wave)<=data.get("maxWavePlannedEdits",1000000)):
                         following.add(done|frozenset(d["name"] for d in wave))
         if not following:
             raise ValueError("No complete schedule")
@@ -178,9 +179,15 @@ def check_global(data,actual):
     expected=global_layers(data)
     proof=actual["optimality"]
     assert actual["status"]=="ready"
-    assert proof=={"format":"seamline-minimum-waves-v1","minimumWaves":len(expected)-1,
-                  "documentOrder":[d["name"] for d in data["documents"]],
-                  "completedMasksByWave":expected}
+    expected_proof={"format":"seamline-minimum-waves-v1","minimumWaves":len(expected)-1,
+                    "documentOrder":[d["name"] for d in data["documents"]],
+                    "completedMasksByWave":expected}
+    if "maxWavePlannedEdits" in data:
+        edits={d["name"]:d["plannedEdits"] for d in data["documents"]}
+        expected_proof["plannedEditBudget"]=data["maxWavePlannedEdits"]
+        expected_proof["plannedEditsByWave"]=[sum(edits[name] for name in w["documents"]) for w in actual["waves"]]
+        assert all(x<=data["maxWavePlannedEdits"] for x in expected_proof["plannedEditsByWave"])
+    assert proof==expected_proof
     assert len(actual["waves"])==len(expected)-1
     docs={d["name"]:d for d in data["documents"]}
     done=set()
@@ -241,5 +248,43 @@ class GlobalRolloutGraphTests(unittest.TestCase):
             self.assertEqual(actual["status"],status)
             self.assertNotIn("optimality",actual)
         q=request([node(f"n{i}") for i in range(7)],2,3)
+        q["format"]="seamline-rollout-graph-v3"
+        with self.assertRaises((ValueError,RuntimeError)):evaluate_graph(q)
+
+
+class PlannedEditRolloutGraphTests(unittest.TestCase):
+    def test_native_edit_budget_changes_global_wave_count_and_matches_literal_layers(self):
+        from rollout import evaluate_graph
+        nodes=[node(name,weight=1) for name in ("a","b","c","d")]
+        q=request(nodes,4,4)
+        q["format"]="seamline-rollout-graph-v3"
+        self.assertEqual(len(evaluate_graph(q)["waves"]),1)
+        q["format"]="seamline-rollout-graph-v4"
+        q["maxWavePlannedEdits"]=3
+        q["documents"]=[d|{"plannedEdits":count} for d,count in zip(nodes,(2,2,1,1))]
+        actual=evaluate_graph(q)
+        check_global(q,actual)
+        self.assertEqual(len(actual["waves"]),2)
+        self.assertEqual(actual["optimality"]["plannedEditsByWave"],[3,3])
+        rng=random.Random(2051)
+        for i in range(9):
+            ds=[]
+            for j in range(1+i%6):
+                ds.append(node(f"n{j}",[d["name"] for d in ds if rng.random()<.3],rng.randint(1,3))|
+                          {"plannedEdits":rng.randint(0,3)})
+            q=request(ds,rng.randint(1,4),rng.randint(3,6))
+            q["format"]="seamline-rollout-graph-v4";q["maxWavePlannedEdits"]=rng.randint(3,6)
+            check_global(q,evaluate_graph(q))
+        print("Native edit-aware rollout: 10 literal constrained BFS certificates matched")
+
+    def test_missing_or_infeasible_edit_estimates_are_rejected_and_old_format_stays_strict(self):
+        from rollout import evaluate_graph
+        q=request([node("a")])
+        q["format"]="seamline-rollout-graph-v4";q["maxWavePlannedEdits"]=1
+        with self.assertRaises((ValueError,RuntimeError)):evaluate_graph(q)
+        q["documents"][0]["plannedEdits"]=2
+        with self.assertRaises((ValueError,RuntimeError)):evaluate_graph(q)
+        q["documents"][0]["plannedEdits"]=1
+        check_global(q,evaluate_graph(q))
         q["format"]="seamline-rollout-graph-v3"
         with self.assertRaises((ValueError,RuntimeError)):evaluate_graph(q)
