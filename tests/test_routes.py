@@ -87,6 +87,22 @@ class RouteTests(unittest.TestCase):
         with self.assertRaises((RuntimeError,ValueError)):
             evaluate_graph(graph(vertices+["v7"],[],"v1","v7"))
 
+
+    def test_route_candidates_and_cycle_witness_are_order_independent(self):
+        from routes import evaluate_graph
+        vertices=["v1","v2","v3","v4"]
+        for edges in ([
+            ("v1","v2"),("v1","v3"),("v2","v4"),("v3","v4")
+        ],[
+            ("v1","v2"),("v2","v1"),("v3","v4"),("v4","v3")
+        ]):
+            original=graph(vertices,edges,"v1","v4")
+            expected=evaluate_graph(original)
+            for reordered in (graph(list(reversed(vertices)),list(reversed(edges)),"v1","v4"),
+                              graph(vertices[2:]+vertices[:2],edges[1:]+edges[:1],"v1","v4")):
+                with self.subTest(reordered=reordered):
+                    self.assertEqual(evaluate_graph(reordered),expected)
+
     def test_registered_collector_and_cli(self):
         from routes import registered_route
         out=registered_route("collector","v1","v3")
