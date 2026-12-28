@@ -23,7 +23,7 @@ import "list"
 	_bound: true & (len(intents)<=5)
 }
 manifest: {
-	format: "seamline-rollout-migration-v1" | "seamline-rollout-migration-v2"
+	format: "seamline-rollout-migration-v1" | "seamline-rollout-migration-v2" | "seamline-rollout-migration-v3"
 	documents: [#MigrationDocument,...#MigrationDocument]
 	maxWaveDocuments: int
 	maxWaveWeight: int
@@ -33,6 +33,7 @@ manifest: {
 request: {
 	if manifest.format=="seamline-rollout-migration-v1" {format:"seamline-rollout-graph-v1"}
 	if manifest.format=="seamline-rollout-migration-v2" {format:"seamline-rollout-graph-v2"}
+	if manifest.format=="seamline-rollout-migration-v3" {format:"seamline-rollout-graph-v3"}
 	documents: [for d in manifest.documents {{name:d.name,dependsOn:d.dependsOn,weight:d.weight}}]
 	maxWaveDocuments: manifest.maxWaveDocuments
 	maxWaveWeight: manifest.maxWaveWeight

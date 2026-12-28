@@ -214,3 +214,20 @@ class PackedMigrationTests(unittest.TestCase):
         self.assertEqual(failed["gate"]["decision"],"denied")
         self.assertIsNone(failed["gate"]["waveResults"][0]["outputs"])
         self.assertEqual(failed["gate"]["unattempted"],["b","d"])
+
+
+class GloballyOptimalMigrationTests(unittest.TestCase):
+    def test_v3_native_plan_is_the_actual_gated_wave_sequence(self):
+        m=data()
+        base=m["documents"][0]
+        m["documents"]=[base|{"name":name,"dependsOn":deps,"weight":weight}
+                        for name,deps,weight in (("a",[],4),("b",[],4),("c",[],4),("d",["c"],3))]
+        m["maxWaveDocuments"]=2
+        m["maxWaveWeight"]=9
+        m["format"]="seamline-rollout-migration-v3"
+        r=rm.seal_rollout(m)
+        self.assertEqual(r["plan"]["optimality"]["minimumWaves"],2)
+        self.assertEqual(r["gate"]["decision"],"allowed")
+        self.assertEqual([[d["name"] for d in wave] for wave in r["waves"]],
+                         [wave["documents"] for wave in r["plan"]["waves"]])
+        self.assertTrue(rm.verify_rollout(r)["verified"])

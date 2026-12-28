@@ -150,3 +150,96 @@ class PackedRolloutGraphTests(unittest.TestCase):
         report["receipt"].pop("reportSHA256")
         report["receipt"]["reportSHA256"]=sha256_json(report)
         with self.assertRaises(ValueError):verify_graph(report)
+
+
+def global_layers(data):
+    """Literal set-based proof layers, independent of native bit arithmetic."""
+    nodes=data["documents"]
+    index={d["name"]:i for i,d in enumerate(nodes)}
+    names=set(index)
+    def mask(done):
+        return sum(2**index[n] for n in done)
+    layers=[{frozenset()}]
+    while frozenset(names) not in layers[-1]:
+        following=set()
+        for done in layers[-1]:
+            ready=[d for d in nodes if d["name"] not in done and set(d["dependsOn"])<=done]
+            for k in range(1,min(len(ready),data["maxWaveDocuments"])+1):
+                for wave in combinations(ready,k):
+                    if sum(d["weight"] for d in wave)<=data["maxWaveWeight"]:
+                        following.add(done|frozenset(d["name"] for d in wave))
+        if not following:
+            raise ValueError("No complete schedule")
+        layers.append(following)
+    return [sorted(mask(done) for done in layer) for layer in layers]
+
+
+def check_global(data,actual):
+    expected=global_layers(data)
+    proof=actual["optimality"]
+    assert actual["status"]=="ready"
+    assert proof=={"format":"seamline-minimum-waves-v1","minimumWaves":len(expected)-1,
+                  "documentOrder":[d["name"] for d in data["documents"]],
+                  "completedMasksByWave":expected}
+    assert len(actual["waves"])==len(expected)-1
+    docs={d["name"]:d for d in data["documents"]}
+    done=set()
+    for i,wave in enumerate(actual["waves"],1):
+        selected=wave["documents"]
+        assert wave["index"]==i and len(selected)==len(set(selected)) and not done.intersection(selected)
+        assert 0<len(selected)<=data["maxWaveDocuments"]
+        assert all(set(docs[name]["dependsOn"])<=done for name in selected)
+        assert wave["weight"]==sum(docs[name]["weight"] for name in selected)<=data["maxWaveWeight"]
+        done.update(selected)
+    assert done==set(docs)
+
+
+class GlobalRolloutGraphTests(unittest.TestCase):
+    def test_native_global_optimum_beats_local_packing_and_rejects_forgery(self):
+        from rollout import evaluate_graph,seal_graph,verify_graph
+        q=request([node("a",weight=4),node("b",weight=4),node("c",weight=4),
+                   node("d",["c"],3)],2,9)
+        q["format"]="seamline-rollout-graph-v2"
+        self.assertEqual(len(evaluate_graph(q)["waves"]),3)
+        q["format"]="seamline-rollout-graph-v3"
+        report=seal_graph(q)
+        check_global(q,report["plan"])
+        self.assertEqual(len(report["plan"]["waves"]),2)
+        self.assertTrue(verify_graph(report)["verified"])
+        # A plausible shorter-layer certificate must not survive exact native replay.
+        report["plan"]["optimality"]["completedMasksByWave"][1].append(15)
+        del report["receipt"]["reportSHA256"]
+        report["receipt"]["reportSHA256"]=sha256_json(report)
+        with self.assertRaises(ValueError):verify_graph(report)
+
+    def test_native_global_layers_match_independent_ready_subset_bfs(self):
+        from rollout import evaluate_graph
+        import time
+        rng=random.Random(2050)
+        checked=0
+        start=time.perf_counter()
+        for i in range(18):
+            nodes=[]
+            for j in range(1+i%6):
+                nodes.append(node(f"n{j}",[d["name"] for d in nodes if rng.random()<.24],rng.randint(1,4)))
+            rng.shuffle(nodes)
+            q=request(nodes,rng.randint(1,4),rng.randint(4,8))
+            q["format"]="seamline-rollout-graph-v3"
+            check_global(q,evaluate_graph(q))
+            checked+=1
+        dense=request([node(f"n{i}") for i in range(6)],6,6)
+        dense["format"]="seamline-rollout-graph-v3"
+        check_global(dense,evaluate_graph(dense))
+        print(f"Native global rollout: {checked+1} literal BFS layer certificates matched, cohort {time.perf_counter()-start:.3f}s")
+
+    def test_v3_keeps_missing_and_cycle_diagnostics_and_rejects_over_bound(self):
+        from rollout import evaluate_graph
+        for nodes,status in [([node("a",["absent"])],"missing-dependency"),
+                             ([node("a",["b"]),node("b",["a"]),node("root")],"cyclic")]:
+            q=request(nodes);q["format"]="seamline-rollout-graph-v3"
+            actual=evaluate_graph(q)
+            self.assertEqual(actual["status"],status)
+            self.assertNotIn("optimality",actual)
+        q=request([node(f"n{i}") for i in range(7)],2,3)
+        q["format"]="seamline-rollout-graph-v3"
+        with self.assertRaises((ValueError,RuntimeError)):evaluate_graph(q)

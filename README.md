@@ -446,3 +446,16 @@ availability can favor another ordering. Use the opt-in
 `seamline-rollout-migration-v2` manifest to consume the same native plan in
 `migrate-rollout`; its existing atomic wave gate and fail-closed policy checks
 remain authoritative. No deployments or input file edits are performed.
+
+For a global minimum-wave proof on at most six documents, select
+`seamline-rollout-graph-v3` (or the matching `seamline-rollout-migration-v3`
+manifest). CUE enumerates every nonempty legal next-wave subset from every
+completed-document mask, computes exact-length reachability layers, and
+backtracks the first layer reaching the full mask. The certificate records
+all completed masks at every earlier layer, with bit i representing input
+document i. The deterministic witness uses the smallest valid predecessor
+mask at each backward step. Missing and cyclic graphs still return diagnostic
+plans without an optimality claim. Seven and eight document graphs must use
+v1 or v2. The objective minimizes wave count only under the declared finite
+dependency/count/weight model; it does not predict runtime, risk, or migration
+policy acceptance. Verification regenerates the complete native result.
