@@ -13,10 +13,19 @@ import "list"
 }
 plan: {
 	status: "ready" | "missing-dependency" | "cyclic"
-	waves: [...{index:int,documents:[...#Name],weight:int}]
+	waves: [...{index:int & >=1,documents:[#Name,...#Name],weight:int & >=1 & <=800}]
 	unresolved: [...#Name]
 	...
 }
+// A graph result cannot be ready while unresolved work remains, nor can
+// an empty or noncontiguous wave sequence be a completed migration.
+_allPlanNames: list.Concat([[for w in plan.waves for d in w.documents {d}],plan.unresolved])
+_planShape: len(plan.waves)<=8 && len(_allPlanNames)>=1 && len(_allPlanNames)<=8 &&
+    list.UniqueItems(_allPlanNames) && len([for i,w in plan.waves if w.index!=i+1 {i}])==0
+if !_planShape {gate: _|_}
+if plan.status=="ready" && (len(plan.waves)==0 || len(plan.unresolved)>0) {gate: _|_}
+if plan.status!="ready" && len(plan.unresolved)==0 {gate: _|_}
+if plan.status=="missing-dependency" && len(plan.waves)>0 {gate: _|_}
 waves: [...[...#Outcome]]
 policy: null | {maxEditsPerWave:int & >=0,maxCumulativeEdits:int & >=0,protectedFields:[...string]}
 requirements: [...{
