@@ -190,3 +190,27 @@ class RolloutMigrationTests(unittest.TestCase):
                 rm.native_gate(plan,waves)
         blocked={"status":"cyclic","waves":ready["waves"],"unresolved":["b"]}
         self.assertEqual(rm.native_gate(blocked,[])["decision"],"blocked")
+
+
+class PackedMigrationTests(unittest.TestCase):
+    def test_versioned_wave_packing_is_used_by_real_migration_and_gate(self):
+        m=data()
+        m["documents"][2]["intents"]=INTENTS
+        base=m["documents"][0]
+        m["documents"]=[base|{"name":name,"dependsOn":[],"weight":weight}
+                        for name,weight in zip(("a","b","c","d"),(3,3,1,1),strict=True)]
+        m["maxWaveWeight"]=4
+        m["format"]="seamline-rollout-migration-v2"
+        r=rm.seal_rollout(m)
+        self.assertEqual(r["gate"]["decision"],"allowed")
+        self.assertEqual([w["documents"] for w in r["plan"]["waves"]],[["a","c"],["b","d"]])
+        self.assertEqual([[d["name"] for d in wave] for wave in r["waves"]],[["a","c"],["b","d"]])
+        self.assertTrue(rm.verify_rollout(r)["verified"])
+        # Failure inside a packed wave still denies atomically and stops later waves.
+        m["documents"][2]["intents"]=[INTENTS[0]|{"intent":{}},INTENTS[1]]
+        with patch.object(rm,"seal_chain",wraps=rm.seal_chain) as called:
+            failed=rm.seal_rollout(m)
+        self.assertEqual(called.call_count,2)
+        self.assertEqual(failed["gate"]["decision"],"denied")
+        self.assertIsNone(failed["gate"]["waveResults"][0]["outputs"])
+        self.assertEqual(failed["gate"]["unattempted"],["b","d"])

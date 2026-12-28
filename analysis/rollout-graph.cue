@@ -12,7 +12,7 @@ import "list"
 	_deps: true & list.UniqueItems(dependsOn) & (len(dependsOn)<=8)
 }
 request: {
-	format: "seamline-rollout-graph-v1"
+	format: "seamline-rollout-graph-v1" | "seamline-rollout-graph-v2"
 	documents: [#Node,...#Node]
 	maxWaveDocuments: int & >=1 & <=8
 	maxWaveWeight: int & >=1 & <=800
@@ -22,27 +22,60 @@ request: {
 }
 _names: [for d in request.documents {d.name}]
 _missing: [for d in request.documents for dep in d.dependsOn if !list.Contains(_names,dep) {{name:d.name,dependency:dep}}]
+// Enumerate all subsets of the currently ready frontier (at most 8 nodes).
+// Maximize document count, then used weight; for equal objectives prefer
+// earlier input positions. The highest mask is the earliest such subset.
+#Pack: {
+    ready: [...#Node]
+    limit: int
+    budget: int
+    _powers: [1,2,4,8,16,32,64,128,256]
+    _maskCount: _powers[len(ready)]
+    _options: [
+        for offset in list.Range(0,_maskCount,1)
+        let mask = _maskCount - 1 - offset
+        let docs = [for i,d in ready
+            if mod(div(mask,_powers[len(ready)-1-i]),2)==1 {d}]
+        let used = list.Sum(list.Concat([[0],[for d in docs {d.weight}]]))
+        if len(docs)<=limit && used<=budget {{
+            documents:docs
+            score:1000*len(docs)+used
+        }}
+    ]
+    _best: list.Max([for x in _options {x.score}])
+    _winners: [for x in _options if x.score==_best {x.documents}]
+    chosen: _winners[0]
+}
 #Wave: {
 	graph: [...#Node]
 	done: [...#Name]
 	limit: int
 	budget: int
+	strategy: "seamline-rollout-graph-v1" | "seamline-rollout-graph-v2"
 	ready: [for d in graph if !list.Contains(done,d.name)
 		if len([for dep in d.dependsOn if !list.Contains(done,dep) {dep}])==0 {d}]
-	chosen: [for i,d in ready if i<limit
-		if list.Sum([for j,e in ready if j<=i {e.weight}])<=budget {d}]
+	if strategy=="seamline-rollout-graph-v1" {
+		chosen: [for i,d in ready if i<limit
+			if list.Sum([for j,e in ready if j<=i {e.weight}])<=budget {d}]
+	}
+	if strategy=="seamline-rollout-graph-v2" {
+		let frontier = ready
+		let cap = limit
+		let remainingBudget = budget
+		chosen: (#Pack & {ready:frontier,limit:cap,budget:remainingBudget}).chosen
+	}
 	names: [for d in chosen {d.name}]
 	weight: list.Sum([for d in chosen {d.weight}])
 	after: list.Concat([done,names])
 }
-_s0: #Wave & {graph:request.documents,done:[],limit:request.maxWaveDocuments,budget:request.maxWaveWeight}
-_s1: #Wave & {graph:request.documents,done:_s0.after,limit:request.maxWaveDocuments,budget:request.maxWaveWeight}
-_s2: #Wave & {graph:request.documents,done:_s1.after,limit:request.maxWaveDocuments,budget:request.maxWaveWeight}
-_s3: #Wave & {graph:request.documents,done:_s2.after,limit:request.maxWaveDocuments,budget:request.maxWaveWeight}
-_s4: #Wave & {graph:request.documents,done:_s3.after,limit:request.maxWaveDocuments,budget:request.maxWaveWeight}
-_s5: #Wave & {graph:request.documents,done:_s4.after,limit:request.maxWaveDocuments,budget:request.maxWaveWeight}
-_s6: #Wave & {graph:request.documents,done:_s5.after,limit:request.maxWaveDocuments,budget:request.maxWaveWeight}
-_s7: #Wave & {graph:request.documents,done:_s6.after,limit:request.maxWaveDocuments,budget:request.maxWaveWeight}
+_s0: #Wave & {graph:request.documents,done:[],limit:request.maxWaveDocuments,budget:request.maxWaveWeight,strategy:request.format}
+_s1: #Wave & {graph:request.documents,done:_s0.after,limit:request.maxWaveDocuments,budget:request.maxWaveWeight,strategy:request.format}
+_s2: #Wave & {graph:request.documents,done:_s1.after,limit:request.maxWaveDocuments,budget:request.maxWaveWeight,strategy:request.format}
+_s3: #Wave & {graph:request.documents,done:_s2.after,limit:request.maxWaveDocuments,budget:request.maxWaveWeight,strategy:request.format}
+_s4: #Wave & {graph:request.documents,done:_s3.after,limit:request.maxWaveDocuments,budget:request.maxWaveWeight,strategy:request.format}
+_s5: #Wave & {graph:request.documents,done:_s4.after,limit:request.maxWaveDocuments,budget:request.maxWaveWeight,strategy:request.format}
+_s6: #Wave & {graph:request.documents,done:_s5.after,limit:request.maxWaveDocuments,budget:request.maxWaveWeight,strategy:request.format}
+_s7: #Wave & {graph:request.documents,done:_s6.after,limit:request.maxWaveDocuments,budget:request.maxWaveWeight,strategy:request.format}
 _steps: [_s0,_s1,_s2,_s3,_s4,_s5,_s6,_s7]
 _residual: [for name in _names if !list.Contains(_s7.after,name) {name}]
 

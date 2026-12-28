@@ -1,5 +1,6 @@
 """Independent dependency, wave capacity and native replay controls."""
 import json
+from itertools import combinations
 from pathlib import Path
 import random
 import subprocess
@@ -84,3 +85,68 @@ class RolloutGraphTests(unittest.TestCase):
             check=subprocess.run([str(cli),"verify","rollout-plan",str(receipt)],cwd=td,capture_output=True,text=True,timeout=30)
             self.assertEqual(check.returncode,0,check.stderr)
             self.assertTrue(json.loads(check.stdout)["verified"])
+
+
+def packed_oracle(data):
+    done=set();waves=[]
+    while len(done)<len(data["documents"]):
+        ready=[d for d in data["documents"] if d["name"] not in done and set(d["dependsOn"])<=done]
+        choices=[docs for k in range(len(ready)+1) for docs in combinations(ready,k)
+                 if k<=data["maxWaveDocuments"] and sum(d["weight"] for d in docs)<=data["maxWaveWeight"]]
+        chosen=max(choices,key=lambda docs:(len(docs),sum(d["weight"] for d in docs)))
+        if not chosen:break
+        names=[d["name"] for d in chosen]
+        done.update(names);waves.append({"index":len(waves)+1,"documents":names,
+                                         "weight":sum(d["weight"] for d in chosen)})
+    return waves
+
+
+class PackedRolloutGraphTests(unittest.TestCase):
+    def test_exact_local_pack_and_unchanged_v1(self):
+        from rollout import evaluate_graph
+        q=request([node("a",weight=3),node("b",weight=3),node("c"),node("d")],2,4)
+        prior=evaluate_graph(q)
+        self.assertEqual(prior["waves"],oracle(q))
+        self.assertEqual(len(prior["waves"]),3)
+        q["format"]="seamline-rollout-graph-v2"
+        actual=evaluate_graph(q)
+        self.assertEqual(actual["waves"],packed_oracle(q))
+        self.assertEqual([w["documents"] for w in actual["waves"]],[["a","c"],["b","d"]])
+        self.assertEqual(evaluate_graph(q)["waves"],actual["waves"])
+        # Higher weight wins equal-cardinality, but tie on weight keeps earlier input.
+        tie=request([node("a",weight=1),node("b",weight=2),node("c",weight=2)],1,2)
+        tie["format"]=q["format"]
+        self.assertEqual(evaluate_graph(tie)["waves"][0]["documents"],["b"])
+
+    def test_native_packing_matches_ordered_subset_oracle(self):
+        from rollout import evaluate_graph
+        rng=random.Random(1950)
+        checked=0
+        for i in range(24):
+            nodes=[]
+            for j in range(1+i%8):
+                nodes.append(node(f"n{j}",[d["name"] for d in nodes if rng.random()<.27],rng.randint(1,4)))
+            rng.shuffle(nodes)
+            q=request(nodes,rng.randint(1,4),rng.randint(4,7))
+            q["format"]="seamline-rollout-graph-v2"
+            got=evaluate_graph(q)
+            self.assertEqual(got["status"],"ready")
+            self.assertEqual(got["waves"],packed_oracle(q))
+            checked+=1
+        print(f"Native packed rollout: {checked} seeded DAG plans match exhaustive subset oracle")
+
+    def test_v2_cycle_and_exact_cli_receipt(self):
+        from rollout import evaluate_graph,seal_graph,verify_graph
+        q=request([node("a",["b"]),node("b",["a"]),node("root")],2,4)
+        q["format"]="seamline-rollout-graph-v2"
+        r=evaluate_graph(q)
+        self.assertEqual(r["status"],"cyclic")
+        self.assertEqual(r["cycleWitness"][0],r["cycleWitness"][-1])
+        q["documents"]=[node("left"),node("right",["left"])]
+        report=seal_graph(q)
+        self.assertTrue(verify_graph(report)["verified"])
+        report["request"]["format"]="seamline-rollout-graph-v1"
+        report["plan"]["waves"].reverse()
+        report["receipt"].pop("reportSHA256")
+        report["receipt"]["reportSHA256"]=sha256_json(report)
+        with self.assertRaises(ValueError):verify_graph(report)
