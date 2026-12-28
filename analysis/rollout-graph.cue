@@ -54,6 +54,7 @@ _missing: [for d in request.documents for dep in d.dependsOn if !list.Contains(_
 	strategy: "seamline-rollout-graph-v1" | "seamline-rollout-graph-v2"
 	ready: [for d in graph if !list.Contains(done,d.name)
 		if len([for dep in d.dependsOn if !list.Contains(done,dep) {dep}])==0 {d}]
+	chosen: [...#Node]
 	if strategy=="seamline-rollout-graph-v1" {
 		chosen: [for i,d in ready if i<limit
 			if list.Sum([for j,e in ready if j<=i {e.weight}])<=budget {d}]
