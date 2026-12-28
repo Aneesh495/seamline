@@ -468,3 +468,21 @@ declared counts are estimates, not authorization or verified changes. The
 actual CUE gate still measures every real transformation, checks protected
 fields and cumulative edits, and atomically denies any violating wave. A
 minimum plan cannot guarantee migration success if estimates are wrong.
+
+### Six-document minimum-wave acceptance
+
+The packaged `examples/minimum-wave-rollout.json` mixes collector and webhook
+migrations, cross-document predicates, weight/count budgets and explicit planned
+edit estimates. Run and replay the exact native receipt:
+
+```sh
+bin/seamline migrate-rollout examples/minimum-wave-rollout.json > minimum.json
+bin/seamline verify rollout-migration minimum.json
+```
+
+The finite v4 proof has three waves, actual cumulative edits 8, 16, 24 and
+six accepted output documents. Tightening the per-wave edit budget to five
+requires six waves, verified by independent ready-set enumeration. The same
+acceptance tests cover underestimation, cumulative budget, protected fields,
+failed cross-document constraints and rehashed false proof layers. These
+are offline proposed migrations, not deployment actions.

@@ -26,6 +26,7 @@ examples/collector-migration-intent.json
 examples/collector-rollout.json
 examples/collector-v3-control.json
 examples/enterprise-rollout.json
+examples/minimum-wave-rollout.json
 examples/neither-valid.json
 examples/new-valid-old-invalid.json
 examples/old-valid-new-invalid.json

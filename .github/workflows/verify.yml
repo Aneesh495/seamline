@@ -96,6 +96,9 @@ jobs:
           CUE="$runtime" "$installed/bin/seamline" migrate-rollout "$installed/examples/enterprise-rollout.json" > enterprise.json
           CUE="$runtime" "$installed/bin/seamline" verify rollout-migration enterprise.json > verified-enterprise.json
           python -c 'import json; r=json.load(open("enterprise.json")); assert r["gate"]["decision"]=="allowed"; assert [w["cumulativeEdits"] for w in r["gate"]["waveResults"]]==[8,16,24,32]; assert json.load(open("verified-enterprise.json"))["verified"]'
+          CUE="$runtime" "$installed/bin/seamline" migrate-rollout "$installed/examples/minimum-wave-rollout.json" > minimum.json
+          CUE="$runtime" "$installed/bin/seamline" verify rollout-migration minimum.json > verified-minimum.json
+          python -c 'import json; r=json.load(open("minimum.json")); assert r["gate"]["decision"]=="allowed"; assert r["plan"]["optimality"]["minimumWaves"]==3; assert [w["cumulativeEdits"] for w in r["gate"]["waveResults"]]==[8,16,24]; assert len(r["gate"]["finalOutputs"])==6; assert json.load(open("verified-minimum.json"))["verified"]'
       - uses: actions/upload-artifact@v4
         with:
           name: seamline-source
