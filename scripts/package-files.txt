@@ -48,6 +48,7 @@ release/preview.json
 scripts/analyze.py
 scripts/batch.py
 scripts/bootstrap-cue.sh
+scripts/build_corpus_atlas.py
 scripts/chain.py
 scripts/chain_batch.py
 scripts/migrate.py
@@ -81,3 +82,7 @@ tests/test_trajectory.py
 tests/test_trajectory_policy.py
 tests/test_v3_control.py
 tests/test_workspace.py
+web/corpus/app.js
+web/corpus/browser_test.py
+web/corpus/index.html
+web/corpus/style.css
